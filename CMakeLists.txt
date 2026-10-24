@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.29)
 project(yapl LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 #set(CMAKE_CXX_FLAGS_RELEASE "-Ofast -g -march=native -fno-signed-zeros -fno-trapping-math -frename-registers -funroll-loops")
 include_directories(${CMAKE_SOURCE_DIR}/includes)
 #set(CMAKE_BUILD_TYPE "RelWithDebInfo")
@@ -95,5 +97,8 @@ add_executable(tests
 )
 target_link_libraries(tests PRIVATE Catch2::Catch2WithMain)
 target_link_libraries(yapl PRIVATE OpenSSL::Crypto)
+target_precompile_headers(yapl PRIVATE
+        <memory> <string> <vector> <utility> <format> <unordered_map> <iostream> <filesystem>
+)
 
 #set_target_properties(yapl PROPERTIES UNITY_BUILD ON)

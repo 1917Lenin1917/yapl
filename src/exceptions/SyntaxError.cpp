@@ -1,4 +1,5 @@
 #include "yapl/exceptions/SyntaxError.hpp"
+#include <algorithm>
 
 namespace yapl {
 

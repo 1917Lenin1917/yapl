@@ -1,34 +1,33 @@
 #include <chrono>
+#include <clocale>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <filesystem>
-#include <string>
-#include <clocale>
 #include <iterator>
+#include <string>
 
 #include <yapl/values/ArrayValue.hpp>
 #include <yapl/values/FunctionValue.hpp>
 #include <yapl/values/TypeObjectValue.hpp>
 
 #include "yapl/ByteCodeVM.hpp"
-#include "yapl/values/UndefinedValue.hpp"
-#include "yapl/values/IntegerValue.hpp"
-#include "yapl/values/FloatValue.hpp"
-#include "yapl/values/BooleanValue.hpp"
-#include "yapl/values/CodeObjectValue.hpp"
 #include "yapl/Hasher.hpp"
 #include "yapl/Module.hpp"
 #include "yapl/Resolver.hpp"
 #include "yapl/exceptions/DiagnosticsError.hpp"
 #include "yapl/exceptions/SyntaxError.hpp"
+#include "yapl/values/BooleanValue.hpp"
 #include "yapl/values/BuiltinFunctionValue.hpp"
+#include "yapl/values/CodeObjectValue.hpp"
 #include "yapl/values/DictValue.hpp"
+#include "yapl/values/FloatValue.hpp"
+#include "yapl/values/IntegerValue.hpp"
 #include "yapl/values/ModuleValue.hpp"
+#include "yapl/values/UndefinedValue.hpp"
 
 using namespace yapl;
 
-void initialize()
-{
+void initialize() {
   init_builtin_function_tp();
   init_int_tp();
   init_float_type();
@@ -44,109 +43,95 @@ void initialize()
   init_module_type_object();
 }
 
-int run_diagnostics_mode(const std::filesystem::path &full_path)
-{
+int run_diagnostics_mode(const std::filesystem::path &full_path) {
   const auto filename = full_path.filename();
 
-  try
-  {
-    auto module = Module{ full_path, filename.stem().string() };
+  try {
+    auto module = Module{full_path.parent_path(), filename.stem().string()};
+    if (module.IsCacheValid()) {
+      module.DeserializeCache();
+    } else {
+      module.Tokenize();
+      module.Parse();
+    }
     const auto parsed_unit = module.Resolve();
     const auto json = parsed_unit->SerializeJSON();
 
     std::cout << json << '\n';
     return 0;
-  }
-  catch (const std::exception &error)
-  {
+  } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;
   }
 }
 
-int run_diagnostics_stdin_mode(const std::filesystem::path &full_path)
-{
+int run_diagnostics_stdin_mode(const std::filesystem::path &full_path) {
   const auto filename = full_path.filename();
 
-  try
-  {
-    std::string text(
-      (std::istreambuf_iterator<char>(std::cin)),
-      std::istreambuf_iterator<char>()
-    );
+  try {
+    std::string text((std::istreambuf_iterator<char>(std::cin)),
+                     std::istreambuf_iterator<char>());
 
-    auto module = Module{ full_path, filename.stem().string(), text };
+    auto module = Module{full_path, filename.stem().string(), text};
+    if (module.IsCacheValid()) {
+      module.DeserializeCache();
+    } else {
+      module.Tokenize();
+      module.Parse();
+    }
     const auto parsed_unit = module.Resolve();
     const auto json = parsed_unit->SerializeJSON();
 
     std::cout << json << '\n';
     return 0;
-  }
-  catch (const std::exception &error)
-  {
+  } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;
   }
 }
 
-int run_vm_mode(const std::filesystem::path &full_path)
-{
+int run_vm_mode(const std::filesystem::path &full_path) {
 
-  try
-  {
+  try {
     const auto path = full_path.parent_path();
     const auto filename = full_path.filename();
 
-    auto module = Module{ path, filename.stem().string() };
+    auto module = Module{path, filename.stem().string()};
 
-    if (module.IsCacheValid())
-    {
+    if (module.IsCacheValid()) {
       module.DeserializeCache();
-    }
-    else
-    {
+    } else {
       module.Tokenize();
       module.Parse();
       const auto result = module.Resolve();
-      ThrowIfHasDiagnosticErrors(
-        filename.string(),
-        result->diagnostics,
-        module.GetLines()
-      );
+      ThrowIfHasDiagnosticErrors(filename.string(), result->diagnostics,
+                                 module.GetLines());
 
       module.Generate();
       module.SerializeCache();
 
-      ByteCodeVM VM{ path };
-			// VM.base_path = path; // I hate you.
+      ByteCodeVM VM{path};
+      // VM.base_path = path; // I hate you.
 
       module.Run(VM, VM.modules["__builtins__"]);
       return 0;
     }
-  }
-  catch (const DiagnosticsError &error)
-  {
+  } catch (const DiagnosticsError &error) {
     std::cerr << error.what() << std::endl;
     return 1;
-  }
-  catch (const SyntaxError &error)
-  {
+  } catch (const SyntaxError &error) {
     std::cerr << error.what() << std::endl;
     return 1;
-  }
-  catch (const std::runtime_error &error)
-  {
+  } catch (const std::runtime_error &error) {
     std::cerr << error.what() << std::endl;
     return 1;
   }
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
   std::setlocale(LC_ALL, "ru_RU.utf-8");
 
-  if (argc < 2)
-  {
+  if (argc < 2) {
     std::cerr << "Usage:\n";
     std::cerr << "  yapl <file>\n";
     std::cerr << "  yapl --diagnostics <file>\n";
@@ -158,16 +143,13 @@ int main(int argc, char **argv)
 
   const std::string first_argument = argv[1];
 
-  if (first_argument == "--diagnostics")
-  {
-    if (argc == 3)
-    {
+  if (first_argument == "--diagnostics") {
+    if (argc == 3) {
       const auto full_path = std::filesystem::path(argv[2]);
       return run_diagnostics_mode(full_path);
     }
 
-    if (argc == 4 && std::string(argv[2]) == "--stdin")
-    {
+    if (argc == 4 && std::string(argv[2]) == "--stdin") {
       const auto full_path = std::filesystem::path(argv[3]);
       return run_diagnostics_stdin_mode(full_path);
     }

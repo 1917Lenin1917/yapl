@@ -1,0 +1,9 @@
+CompileFlags:
+  CompilationDatabase: build/debug
+---
+If:
+  PathMatch: src/Resolver\.cpp
+Diagnostics:
+  # Temporary: clangd/libstdc++ 14 ranges::to adaptor false positives.
+  # Remove once clangd handles this pipeline correctly.
+  Suppress: [auto_fn_used_before_defined, typecheck_invalid_operands]

@@ -26,6 +26,7 @@
 
 
 #ifdef __linux__
+#include <csignal>
 #define DEBUG std::raise(SIGINT);
 #endif
 #ifdef __APPLE__
