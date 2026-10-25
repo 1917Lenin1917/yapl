@@ -12,6 +12,7 @@
 
 #include "yapl/ByteCodeVM.hpp"
 #include "yapl/Hasher.hpp"
+#include "yapl/JSON.hpp"
 #include "yapl/Module.hpp"
 #include "yapl/Resolver.hpp"
 #include "yapl/exceptions/DiagnosticsError.hpp"
@@ -55,9 +56,9 @@ int run_diagnostics_mode(const std::filesystem::path &full_path) {
       module.Parse();
     }
     const auto parsed_unit = module.Resolve();
-    const auto json = parsed_unit->SerializeJSON();
+    const auto json = JSON{*parsed_unit};
 
-    std::cout << json << '\n';
+    std::cout << json.to_string() << '\n';
     return 0;
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
@@ -80,9 +81,9 @@ int run_diagnostics_stdin_mode(const std::filesystem::path &full_path) {
       module.Parse();
     }
     const auto parsed_unit = module.Resolve();
-    const auto json = parsed_unit->SerializeJSON();
+    const auto json = JSON{*parsed_unit};
 
-    std::cout << json << '\n';
+    std::cout << json.to_string() << '\n';
     return 0;
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
@@ -104,7 +105,8 @@ int run_vm_mode(const std::filesystem::path &full_path) {
       module.Tokenize();
       module.Parse();
       const auto result = module.Resolve();
-      ThrowIfHasDiagnosticErrors(filename.string(), result->diagnostics,
+      ThrowIfHasDiagnosticErrors(filename.string(),
+                                 result->diagnostics,
                                  module.GetLines());
 
       module.Generate();

@@ -56,6 +56,7 @@ add_executable(yapl src/main.cpp
         includes/yapl/Module.hpp
         src/DiagnosticsError.cpp
         src/DiagnosticError.cpp
+				src/JSON.cpp
 )
 
 add_subdirectory(externals/Catch2)

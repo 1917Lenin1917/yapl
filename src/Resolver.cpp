@@ -1,3 +1,5 @@
+#include <format>
+
 #include "yapl/Resolver.hpp"
 
 #include "yapl/values/ArrayValue.hpp"
@@ -5,105 +7,50 @@
 #include "yapl/values/FunctionValue.hpp"
 #include "yapl/values/IntegerValue.hpp"
 #include "yapl/values/TypeObjectValue.hpp"
-#include <format>
-#include <ranges>
 
 namespace yapl {
 
-// ponytail: string contents are not JSON-escaped; add escaping for arbitrary text.
-auto to_string(const Location &location) -> std::string {
-  return std::format("{{\"file_id\": {},\"range\": {{\"start\": {{\"line\": {},\"character\": {}}},"
-                     "\"end\": {{\"line\": {},\"character\": {}}}}}}}",
-                     location.file_id, location.range.start.line,
-                     location.range.start.character, location.range.end.line,
-                     location.range.end.character);
+Diagnostic::operator JSON() const {
+  return {
+      {"severity", to_string(severity)},
+      {"code", to_string(code)},
+      {"message", message},
+      {"location", location},
+  };
 }
 
-auto to_string(const Diagnostic &diagnostic) -> std::string {
-  return std::format("{{"
-                     "\"severity\": \"{}\","
-                     "\"code\": \"{}\","
-                     "\"message\": \"{}\","
-                     "\"location\": {}"
-                     "}}",
-                     to_string(diagnostic.severity), to_string(diagnostic.code),
-                     diagnostic.message, to_string(diagnostic.location));
+Symbol::operator JSON() const {
+  return {
+      {"id", this->id},
+      {"name", this->name},
+      {"kind", to_string(this->kind)},
+      {"is_exported", this->is_exported},
+      {"is_builtin", this->is_builtin},
+      {"declaration_scope_id", this->declaration_scope_id},
+      {"declaration_node_id", this->declaration_node_id},
+      {"owned_scope_id", this->owned_scope_id},
+      {"is_local", this->IsLocal()},
+  };
 }
 
-auto to_string(const Symbol &symbol) -> std::string {
-  return std::format("{{"
-                     "\"id\": {},"
-                     "\"name\": \"{}\","
-                     "\"kind\": \"{}\","
-                     "\"is_exported\": {:s},"
-                     "\"is_builtin\": {:s},"
-                     "\"declaration_scope_id\": {},"
-                     "\"declaration_node_id\": {},"
-                     "\"declaration_location\": {},"
-                     "\"owned_scope_id\": {},"
-                     "\"is_local\": {}"
-                     "}}",
-                     symbol.id, symbol.name, to_string(symbol.kind),
-                     symbol.is_exported, symbol.is_builtin,
-                     symbol.declaration_scope_id, symbol.declaration_node_id,
-                     to_string(symbol.declaration_location),
-                     symbol.owned_scope_id, symbol.IsLocal());
+Scope::operator JSON() const {
+  return {{"id", this->id},
+          {"kind", to_string(this->kind)},
+          {"parent_scope_id", this->parent_scope_id},
+          {"owner_symbol_id", this->owner_symbol_id},
+          {"node_id", this->node_id},
+          {"declared_symbols", this->declared_symbols},
+          {"name_to_symbol", this->name_to_symbol}};
 }
 
-auto to_string(const Scope &scope) -> std::string {
-  std::string formatted_symbols =
-      scope.declared_symbols |
-      std::views::transform([](const auto &v) { return std::to_string(v); }) |
-      std::views::join_with(',') | std::ranges::to<std::string>();
-
-  std::string formatted_map =
-      scope.name_to_symbol | std::views::transform([](const auto &entry) {
-        const auto &[key, value] = entry;
-        return std::format("\"{}\": {}", key, value);
-      }) |
-      std::views::join_with(',') | std::ranges::to<std::string>();
-
-  return std::format("{{"
-                     "\"id\": {},"
-                     "\"kind\": \"{}\","
-                     "\"parent_scope_id\": {},"
-                     "\"owner_symbol_id\": {},"
-                     "\"node_id\": {},"
-                     "\"declared_symbols\": [{}],"
-                     "\"name_to_symbol\": {{"
-                     "{}"
-                     "}}"
-                     "}}",
-                     scope.id, to_string(scope.kind), scope.parent_scope_id,
-                     scope.owner_symbol_id, scope.node_id, formatted_symbols,
-                     formatted_map);
-}
-
-std::string ResolutionResult::SerializeJSON() const {
-  std::string formatted_diagnostics =
-      this->diagnostics |
-      std::views::transform([](auto d) { return to_string(d); }) |
-      std::views::join_with(',') | std::ranges::to<std::string>();
-
-  std::string formatted_symbols =
-      this->symbols |
-      std::views::transform([](auto s) { return to_string(s); }) |
-      std::views::join_with(',') | std::ranges::to<std::string>();
-
-  std::string formatted_scopes =
-      this->scopes |
-      std::views::transform([](auto s) { return to_string(s); }) |
-      std::views::join_with(',') | std::ranges::to<std::string>();
-
-  return std::format("{{"
-                     "\"version\": {}, "
-                     "\"file_id\": {}, "
-                     "\"diagnostics\": [{}],"
-                     "\"symbols\": [{}],"
-                     "\"scopes\": [{}]"
-                     "}}",
-                     this->version, this->file_id, formatted_diagnostics,
-                     formatted_symbols, formatted_scopes);
+ResolutionResult::operator JSON() const {
+  return {
+      {"version", this->version},
+      {"file_id", this->file_id},
+      {"diagnostics", diagnostics},
+      {"symbols", symbols},
+      {"scopes", scopes},
+  };
 }
 
 ResolutionResult Resolver::Resolve(const RootASTNode &ast_node) {
@@ -582,7 +529,8 @@ void Resolver::ReportDuplicateDeclaration(const Token &name_token,
       .severity = DiagnosticSeverity::ERROR,
       .code = DiagnosticCode::DUPLICATE_DECLARATION,
       .message =
-          std::format("Name {} is already declared at {}:{}", name_token.value,
+          std::format("Name {} is already declared at {}:{}",
+                      name_token.value,
                       prev_symbol.declaration_location.range.start.line,
                       prev_symbol.declaration_location.range.start.character),
       .location = ToLocation(name_token),
@@ -594,10 +542,11 @@ void Resolver::ReportShadowingDeclaration(const Token &name_token,
   m_Result.diagnostics.push_back(Diagnostic{
       .severity = DiagnosticSeverity::WARNING,
       .code = DiagnosticCode::SHADOWING_DECLARATION,
-      .message = std::format(
-          "Name {} shadows an outer declaration at {}:{}", name_token.value,
-          prev_symbol.declaration_location.range.start.line,
-          prev_symbol.declaration_location.range.start.character),
+      .message =
+          std::format("Name {} shadows an outer declaration at {}:{}",
+                      name_token.value,
+                      prev_symbol.declaration_location.range.start.line,
+                      prev_symbol.declaration_location.range.start.character),
       .location = ToLocation(name_token),
   });
 }

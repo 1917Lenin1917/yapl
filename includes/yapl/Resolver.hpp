@@ -6,13 +6,13 @@
 #include <unordered_map>
 
 #include "ASTNode.hpp"
+#include "JSON.hpp"
 #include "Position.hpp"
 
 namespace yapl {
 class FunctionArgumentASTNode;
 
-enum class SymbolKind : std::uint8_t
-{
+enum class SymbolKind : std::uint8_t {
   CONSTANT,
   MUTABLE,
   FUNCTION,
@@ -21,8 +21,7 @@ enum class SymbolKind : std::uint8_t
   TYPE,
 };
 
-struct Symbol
-{
+struct Symbol {
   std::size_t id;
   std::string name;
   SymbolKind kind;
@@ -38,30 +37,24 @@ struct Symbol
   std::vector<Location> reference_locations;
   std::vector<std::size_t> reference_node_ids;
 
-  [[nodiscard]] auto IsLocal() const -> bool
-  {
-    switch (kind)
-    {
-      case SymbolKind::PARAMETER:
-      case SymbolKind::CONSTANT:
-      case SymbolKind::MUTABLE: return true;
+  [[nodiscard]] auto IsLocal() const -> bool {
+    switch (kind) {
+    case SymbolKind::PARAMETER:
+    case SymbolKind::CONSTANT:
+    case SymbolKind::MUTABLE:
+      return true;
 
-      default: return false;
+    default:
+      return false;
     }
   }
+
+  operator yapl::JSON() const;
 };
 
-enum class ScopeKind : std::uint8_t
-{
-  GLOBAL,
-  MODULE,
-  FUNCTION,
-  BLOCK,
-  CLASS
-};
+enum class ScopeKind : std::uint8_t { GLOBAL, MODULE, FUNCTION, BLOCK, CLASS };
 
-struct Scope
-{
+struct Scope {
   std::size_t id;
   ScopeKind kind;
 
@@ -71,10 +64,11 @@ struct Scope
   std::size_t node_id;
   std::vector<std::size_t> declared_symbols;
   std::unordered_map<std::string, std::size_t> name_to_symbol;
+
+  operator yapl::JSON() const;
 };
 
-enum class ReferenceKind : std::uint8_t
-{
+enum class ReferenceKind : std::uint8_t {
   READ,
   WRITE,
   CALL,
@@ -82,8 +76,7 @@ enum class ReferenceKind : std::uint8_t
   EXPORT,
 };
 
-struct SymbolReference
-{
+struct SymbolReference {
   std::size_t node_id;
   std::size_t symbol_id;
   std::size_t scope_id;
@@ -92,16 +85,13 @@ struct SymbolReference
   ReferenceKind kind;
 };
 
-
-enum class DiagnosticSeverity : std::uint8_t
-{
+enum class DiagnosticSeverity : std::uint8_t {
   INFO,
   WARNING,
   ERROR,
 };
 
-enum class DiagnosticCode : std::uint16_t
-{
+enum class DiagnosticCode : std::uint16_t {
   UNKNOWN_IDENTIFIER,
   DUPLICATE_DECLARATION,
   SHADOWING_DECLARATION,
@@ -117,16 +107,16 @@ enum class DiagnosticCode : std::uint16_t
   INVALID_MODULE_SCOPE,
 };
 
-struct Diagnostic
-{
+struct Diagnostic {
   DiagnosticSeverity severity;
   DiagnosticCode code;
   std::string message;
   Location location;
+
+  operator yapl::JSON() const;
 };
 
-struct ResolutionResult
-{
+struct ResolutionResult {
   std::size_t version = 1;
   std::size_t file_id;
 
@@ -140,24 +130,22 @@ struct ResolutionResult
   std::unordered_map<std::size_t, std::size_t> node_to_scope;
   std::unordered_map<std::size_t, std::size_t> node_to_symbol;
 
-  // std::unordered_map<std::size_t, std::vector<uint32_t>> symbolToReferenceIndices;
+  // std::unordered_map<std::size_t, std::vector<uint32_t>>
+  // symbolToReferenceIndices;
 
-  [[nodiscard]] std::string SerializeJSON() const;
+  operator yapl::JSON() const;
 };
 
-class Resolver : public Visitor
-{
+class Resolver : public Visitor {
 public:
-  explicit Resolver(const std::size_t file_id)
-    :m_FileId(file_id) {}
+  explicit Resolver(const std::size_t file_id) : m_FileId(file_id) {}
 
-  ResolutionResult Resolve(const RootASTNode& ast_node);
+  ResolutionResult Resolve(const RootASTNode &ast_node);
 
   void visit(const VariableASTNode &node) override;
   void visit(const UnaryOpASTNode &node) override;
   void visit(const BinaryOpASTNode &node) override;
   void visit(const IdentifierASTNode &node) override;
-
 
   void visit(const IntegerASTNode &node) override;
   void visit(const FloatASTNode &node) override;
@@ -175,7 +163,7 @@ public:
   void visit(const FunctionASTNode &node) override;
   void visit(const FunctionDeclASTNode &node) override;
   void visit(const ReturnStatementASTNode &node) override;
-  void visit(const FunctionCallASTNode& node) override;
+  void visit(const FunctionCallASTNode &node) override;
   void visit(const FunctionArgumentListASTNode &node) override;
   void visit(const MethodCallASTNode &node) override;
   void visit(const GetPropertyASTNode &node) override;
@@ -189,36 +177,41 @@ public:
   void visit(const KeyParamExpressionASTNode &node) override;
 
 private:
-  void ReportDuplicateDeclaration(const Token& name_token, const Symbol& prev_symbol);
-  void ReportShadowingDeclaration(const Token& name_token, const Symbol& prev_symbol);
-  void ReportUnknownIdentifier(const Token& name_token);
-  void ReportConstReassignment(const Token& name_token);
-  bool EnsureModuleScope(const BaseASTNode& node, std::string_view construct_name);
+  void ReportDuplicateDeclaration(const Token &name_token,
+                                  const Symbol &prev_symbol);
+  void ReportShadowingDeclaration(const Token &name_token,
+                                  const Symbol &prev_symbol);
+  void ReportUnknownIdentifier(const Token &name_token);
+  void ReportConstReassignment(const Token &name_token);
+  bool EnsureModuleScope(const BaseASTNode &node,
+                         std::string_view construct_name);
 
   void BindNodeToSymbol(std::size_t node_id, std::size_t symbol_id);
   void BindNodeToScope(std::size_t node_id, std::size_t scope_id);
 
-  void ResolveAssignmentTarget(const IdentifierASTNode& node);
-  void ResolveCallTarget(const IdentifierASTNode& node);
-  void ResolveExportTarget(const IdentifierASTNode& node);
-  void DeclareFunctionParameter(const FunctionArgumentASTNode& node);
-  void DeclareImportedSymbol(const Token& name_token, std::size_t declaration_node_id);
+  void ResolveAssignmentTarget(const IdentifierASTNode &node);
+  void ResolveCallTarget(const IdentifierASTNode &node);
+  void ResolveExportTarget(const IdentifierASTNode &node);
+  void DeclareFunctionParameter(const FunctionArgumentASTNode &node);
+  void DeclareImportedSymbol(const Token &name_token,
+                             std::size_t declaration_node_id);
   std::size_t DeclareBuiltinSymbol(std::string_view name, SymbolKind kind);
 
   std::size_t LookupInParentScopes(std::string_view name) const;
   std::size_t LookupInCurrentOrParentScopes(std::string_view name) const;
 
-  std::size_t PushScope(ScopeKind kind, std::size_t node_id, std::size_t parent_scope_id);
+  std::size_t PushScope(ScopeKind kind, std::size_t node_id,
+                        std::size_t parent_scope_id);
   void PopScope();
 
-  Scope& CurrentScope();
-  const Scope& CurrentScope() const;
+  Scope &CurrentScope();
+  const Scope &CurrentScope() const;
   std::size_t CurrentScopeId() const;
 
   void SeedBuiltins();
 
-  Location ToLocation(const BaseASTNode& ast) const;
-  Location ToLocation(const Token& node) const;
+  Location ToLocation(const BaseASTNode &ast) const;
+  Location ToLocation(const Token &node) const;
 
 private:
   std::vector<std::size_t> m_ScopeStack;
@@ -236,5 +229,4 @@ std::string to_string(SymbolKind value);
 std::string to_string(ScopeKind value);
 std::string to_string(ReferenceKind value);
 
-
-}
+} // namespace yapl
