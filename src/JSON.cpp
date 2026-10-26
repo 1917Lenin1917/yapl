@@ -1,6 +1,8 @@
 #include "yapl/JSON.hpp"
+#include "yapl/Lexer.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <variant>
 
 namespace yapl {
@@ -71,5 +73,154 @@ auto JSON::to_string() const -> std::string {
         }
       },
       this->value);
+}
+
+auto parse_raw_string(const std::string &input, std::size_t &index)
+    -> std::string {
+  std::string out;
+
+  // TODO: maybe rewrite this later to be more optimal?
+  index++; // skip "
+  for (; index < input.size(); index++) {
+    if (input[index] == '"') {
+      index++;
+      break;
+    }
+    out += input[index];
+  }
+
+  return out;
+}
+
+auto parse_string(const std::string &input, std::size_t &index) -> JSON {
+  auto out = parse_raw_string(input, index);
+
+  return JSON{std::move(out)};
+};
+
+auto parse_number(const std::string &input, std::size_t &index) -> JSON {
+  std::string out;
+  bool is_double = false;
+  for (; index < input.size(); index++) {
+    if (input[index] != '.' && !is_numeric(input[index]) && input[index] != '-')
+      break;
+    if (input[index] == '.')
+      is_double = true;
+
+    out += input[index];
+  }
+
+  if (is_double)
+    return JSON{std::stod(out)};
+
+  return JSON{static_cast<std::int64_t>(std::stoll(out))};
+};
+
+auto parse_true(const std::string &input, std::size_t &index) -> JSON {
+  index += 4;
+
+  return JSON{true};
+}
+auto parse_false(const std::string &input, std::size_t &index) -> JSON {
+  index += 5;
+
+  return JSON{false};
+}
+auto parse_null(const std::string &input, std::size_t &index) -> JSON {
+  index += 4;
+
+  return JSON{nullptr};
+}
+
+auto parse_array(const std::string &input, std::size_t &index) -> JSON {
+  JSONArray result;
+
+  index++; // skip [
+
+  for (; index < input.size();) {
+    if (input[index] == ']') {
+      index++;
+      break;
+    }
+
+    if (input[index] == ',' ||
+        std::isspace(static_cast<unsigned char>(input[index]))) {
+      index++;
+      continue;
+    }
+
+    result.push_back(JSON::from_string(input, index));
+  }
+
+  return JSON{std::move(result)};
+}
+auto parse_object(const std::string &input, std::size_t &index) -> JSON {
+  JSONObject result;
+
+  index++; // skip {
+
+  for (; index < input.size();) {
+    if (input[index] == '}') {
+      index++;
+      break;
+    }
+
+    if (input[index] == ',' || input[index] == ':' ||
+        std::isspace(static_cast<unsigned char>(input[index]))) {
+      index++;
+      continue;
+    }
+
+    auto key = parse_raw_string(input, index);
+    auto value = JSON::from_string(input, index);
+
+    result.emplace(std::move(key), std::move(value));
+  }
+
+  return JSON{std::move(result)};
+}
+
+auto JSON::from_string(const std::string &input, std::size_t &index) -> JSON {
+  // go char by char
+  // if char = {   => parse object
+  // if char = [   => parse array
+  // if char = "   => parse string
+  // if char = t   => parse true
+  // if char = f   => parse false
+  // if char = n   => parse null
+  // if char = num => parse number
+
+  while (index < input.size()) {
+    char c = input[index];
+
+    switch (c) {
+    case '{': {
+      return parse_object(input, index);
+      break;
+    }
+    case '[': {
+      return parse_array(input, index);
+    }
+    case 't': {
+      return parse_true(input, index);
+    }
+    case 'f': {
+      return parse_false(input, index);
+    }
+    case 'n': {
+      return parse_null(input, index);
+    }
+    case '"': {
+      return parse_string(input, index);
+    }
+    default: {
+      if (is_numeric(c)) {
+        return parse_number(input, index);
+      }
+      index++; // probably wrong but for now just skip an unknown char
+    }
+    }
+  }
+  return JSON{};
 }
 } // namespace yapl

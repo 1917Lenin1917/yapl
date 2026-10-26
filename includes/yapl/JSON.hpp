@@ -62,6 +62,7 @@ public:
   }
 
   auto to_string() const -> std::string;
+  static auto from_string(const std::string &, std::size_t &) -> JSON;
 
 private:
   using Value = std::variant<std::nullptr_t, bool, std::int64_t, double,
