@@ -1,0 +1,173 @@
+Vector2 := struct {
+	.x = 0
+	.y = 0
+	!private1 = 0
+	!private2 = 0
+
+	// Has implicit constructor by default, but can be overwritten with . = () {}
+	. = (=x, =y) {
+		.x = x
+		.y = y
+
+		// Maybe dont use ! for privates when referencing them, only when declaring?
+		!private1 = "foo"
+		!private2 = "bar"
+	}
+
+	.add = (Vector2 other) => { 
+		return Vector2.{ 
+			.x = .x + other.x,
+			.y = .y + other.y
+		}
+	}
+}
+
+
+// variable declaration
+
+foo := 10 // constant by default
+mut bar := 20 // mutability should be specified
+// maybe some other operator like...
+...
+
+// type not required by default but can be specified
+// FIXME: think of a better type specification
+baz : str = 20
+
+// then assignment 
+
+foo = 20 // will cause an error
+bar = 30 // works just fine
+
+
+
+// Semicolons required only when two statements are on one line
+
+a := 1 + 2
+b := a + 1; c := 1 + 3
+
+
+// functions
+foo := () => {
+	
+}
+
+// FIXME: think of a better type specification
+bar := () str => {
+	
+}
+
+
+
+// conditions and loops
+
+if a != b {
+
+} elif {
+
+} else {
+
+}
+
+
+// maybe we dont need a separate keyword like while when we can use for ?
+for a != b {
+
+}
+
+for item : collection {
+
+}
+
+for i : 0..n {
+
+}
+
+// maybe we dont need this one at all?
+for i := 0; i < n; i += 1 {
+
+}
+
+
+// enums (maybe call them something else?)
+// FIXME: think of a better syntax
+Optional := enum {
+	None
+	Some { .data }
+}
+
+foo := Optional.None
+foo := Optional.Some.{ .data = 10 }
+
+match foo {
+	.None          => print("None")
+	.Some{ .data } => print("Some{ ", .data, " }")
+}
+
+// can be used like an expression (r-side value?)
+bar := match foo 
+			{
+				1 => true
+				2 => false
+				_ => null
+			}
+
+
+
+// f-strings
+
+"regular string"
+f"Hello, {name}"
+
+// { } used by default, but can be changed like
+// Not sure how... think of a cool syntax.
+
+f"Hello, [name]"
+
+
+
+// modules
+// everything is namespaced by its module by default
+
+import "Math"
+
+Math.abs()
+Math.sin()
+// etc...
+
+
+// But you can explcityl import some members
+import "Math" { abs, sin }
+
+// Or everthing like this
+import "Math" { * }
+
+
+// Exports are also explicit
+
+export foo := 10
+
+// or with other name
+export {
+	bar = foo
+}
+
+
+// builtin types
+int  // basically bigint
+str  // mutable string
+flt  // 64-bit float
+bool // boolean
+...
+
+
+// error handling
+// no exceptions
+// builtin error is either a enum like:
+Error := enum {
+	Error { data }
+	Ok { data }
+}
+// Maybe it should be really generic or easily modifiable
+// or we just do it like golang and return value + error, but force in function definition to show exactly which error we return or something like that.
+
