@@ -13,43 +13,31 @@ include_directories(${CMAKE_SOURCE_DIR}/includes)
 
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 
+file(GLOB VALUES_HDR includes/yapl/values/* CONFIGURE_DEPENDS "*.hpp")
+file(GLOB VALUES_SRC src/values/* CONFIGURE_DEPENDS "*.cpp")
+
 add_executable(yapl src/main.cpp
         src/Lexer.cpp
         src/Token.cpp
         src/Parser.cpp
         src/ASTNode.cpp
         src/Variable.cpp
-        src/values/Value.cpp
-        src/values/IntegerValue.cpp
-        src/values/BooleanValue.cpp
-        src/values/FloatValue.cpp
-        src/values/StringValue.cpp
-        src/values/ArrayValue.cpp
         src/exceptions/SyntaxError.cpp
         src/exceptions/RuntimeError.cpp
-        src/values/TypeObjectValue.cpp
-        src/values/DictValue.cpp
-        src/values/UserDefinedValue.cpp
-        src/values/FunctionValue.cpp
-        src/values/SizeIterator.cpp
         includes/yapl/ByteCode.hpp
         includes/yapl/ByteCodeVM.hpp
         src/ByteCodeVM.cpp
         includes/yapl/ByteCodeVisitor.hpp
         includes/yapl/CodeObject.hpp
         src/ByteCodeVisitor.cpp
-        src/values/UndefinedValue.cpp
         includes/yapl/values/UndefinedValue.hpp
-        src/values/CodeObjectValue.cpp
         includes/yapl/values/CodeObjectValue.hpp
-        src/values/BuiltinFunctionValue.cpp
         src/CodeObject.cpp
         includes/yapl/Serialization.hpp
         src/Serialization.cpp
         includes/yapl/Hasher.hpp
         includes/yapl/Utils.hpp
         includes/yapl/values/ModuleValue.hpp
-        src/values/ModuleValue.cpp
         includes/yapl/Resolver.hpp
         src/Resolver.cpp
         src/Module.cpp
@@ -57,17 +45,32 @@ add_executable(yapl src/main.cpp
         src/DiagnosticsError.cpp
         src/DiagnosticError.cpp
 				src/JSON.cpp
+				${VALUES_HDR}
+				${VALUES_SRC}
 )
 
 add_subdirectory(externals/Catch2)
+
+
 add_executable(tests
-        tests/test_lexer.cpp
-        tests/test_parser.cpp
-        src/Lexer.cpp
-        src/Parser.cpp
-        src/ASTNode.cpp
-        src/Token.cpp
-        src/exceptions/SyntaxError.cpp
+				${VALUES_HDR}
+				${VALUES_SRC}
+				tests/test_lexer.cpp
+				tests/test_parser.cpp
+				src/Lexer.cpp
+				src/Parser.cpp
+				src/ASTNode.cpp
+				src/Token.cpp
+				src/exceptions/SyntaxError.cpp
+				src/JSON.cpp
+				src/ByteCodeVisitor.cpp
+				src/Serialization.cpp
+				src/ByteCodeVM.cpp
+				src/Module.cpp
+				src/Resolver.cpp
+				src/CodeObject.cpp
+				src/DiagnosticsError.cpp
+				src/DiagnosticError.cpp
 #        tests/test_parser.cpp
 #
 #        src/ByteCodeVM.cpp
@@ -77,20 +80,6 @@ add_executable(tests
 #        src/Parser.cpp
 #        src/ASTNode.cpp
 #        src/Variable.cpp
-#
-#        src/values/Value.cpp
-#        src/values/CodeObjectValue.cpp
-#        src/values/UndefinedValue.cpp
-#        src/values/SizeIterator.cpp
-#        src/values/StringValue.cpp
-#        src/values/FloatValue.cpp
-#        src/values/BooleanValue.cpp
-#        src/values/IntegerValue.cpp
-#        src/values/ArrayValue.cpp
-#        src/values/BuiltinFunctionValue.cpp
-#        src/values/DictValue.cpp
-#        src/values/FunctionValue.cpp
-#        src/values/TypeObjectValue.cpp
 #
 #        src/exceptions/SyntaxError.cpp
 #        src/exceptions/RuntimeError.cpp

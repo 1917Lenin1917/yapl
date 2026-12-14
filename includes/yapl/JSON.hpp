@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <utility>
 #include <variant>
+#include <vector>
+
 namespace yapl {
 
 // Constructor accepts a list of pairs { name, value }
