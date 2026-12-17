@@ -17,7 +17,9 @@ class Variable;
 
 enum class ParamKind {
   PositionalOrKeyword,
-  KeywordOnly
+  KeywordOnly,
+	Args, 
+	Kwargs,
 };
 
 struct Parameter {

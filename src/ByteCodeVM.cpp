@@ -55,11 +55,11 @@ void print(ByteCodeVM &VM) {
     end = static_cast<StringValue *>(kwargs->value.at(end_str).get())->value;
 
   for (std::size_t i = 0; i < args->value.size(); i++) {
-    std::cout << args->value[i]->print();
+    *VM.out << args->value[i]->print();
     if (i != args->value.size() - 1)
-      std::cout << sep;
+      *VM.out << sep;
   }
-  std::cout << end;
+  *VM.out << end;
 }
 
 void input(ByteCodeVM &VM) {
@@ -809,26 +809,54 @@ void ByteCodeVM::InvokeFunction(const VPtr &callable,
         true));
   }
 
+	const Parameter *args = nullptr, *kwargs = nullptr;
+  for (const auto &parameter : code_object->params) {
+		if (parameter.kind == ParamKind::Args)   args = &parameter;
+		if (parameter.kind == ParamKind::Kwargs) kwargs = &parameter;
+	}
+
+
   // Here we need three iterations
   // 1. key-word args
   // 2. positional args
   // 3. check if any params weren't passed. Use default if available, else throw
   // an error
 
+	std::size_t remaining_pos = 0;
   for (std::size_t i = 0; i < keyword_count; i++) {
     const auto kname = m_Stack.top();
     m_Stack.pop();
     const auto kval = m_Stack.top();
     m_Stack.pop();
 
+		// FIXME: Using FindInFrame here is wrong, since it searchs for locals as well.
+		// Search only in params.
     auto variable = FindInFrame(call_frame,
                                 static_cast<StringValue *>(kname.get())->value,
                                 m_Locals);
+
+		if (!variable) { 
+			if (kwargs) {
+				auto &variable = m_Locals[call_frame.locals_index + kwargs->local_index];
+
+				// if not initialized, initialize
+				variable->value = variable->type == VALUE_TYPE::DICT ? variable->value : mk_dict();
+				variable->type = variable->value->type;
+				variable->is_tdz = false;
+
+				variable->value->OperatorIndexSet(kname, kval);
+			} else {
+				// TODO: maybe we just implicitly fill kwargs anyways? Figure it out later.
+				throw std::runtime_error("Too many keyword arguments");
+			}
+			continue;
+		}
 
     variable->value = kval;
     variable->type = kval->type;
     variable->is_tdz = false;
   }
+
 
   const auto &params = code_object->params;
 
@@ -837,26 +865,54 @@ void ByteCodeVM::InvokeFunction(const VPtr &callable,
   std::size_t found = 0;
 
   while (end < params.size() && found < positional_count) {
-    if (params[end].kind != ParamKind::KeywordOnly)
+    if (params[end].kind == ParamKind::PositionalOrKeyword)
       ++found;
     ++end;
   }
+	remaining_pos = positional_count - found;
 
-  if (found != positional_count)
-    throw std::runtime_error("Too many positional arguments");
+	// fn foo(a, b, *args, =d, c) {}
+	// foo(1, 2, 3, 4, d=5, 6)
+	//	
+	// end = 5
+	// found = 3
+	// 
+	// so we need to fill args FIRSTLY(!!!) with the two remaining params,
+	// and only then fill the actual positional args
+	
+
+	// Fill args and kwargs with the rest
+	if (args) {
+    auto &variable = m_Locals[call_frame.locals_index + args->local_index];
+		std::vector<VPtr> values;
+
+		for (int i = 0; i < remaining_pos; i++) {
+			values.push_back(m_Stack.top());
+			m_Stack.pop();
+		}
+		std::ranges::reverse(values);
+
+		variable->value = mk_arr(std::move(values));
+    variable->type = variable->value->type;
+    variable->is_tdz = false;
+	} else {
+		// TODO: maybe we just implicitly fill args anyways? Figure it out later.
+		if (found != positional_count)
+			throw std::runtime_error("ERROR [TOO_MANY_ARGS]: Too many positional arguments.");
+	}
+
+	
 
   // Заполняем именно эти параметры в обратном порядке.
   while (end > 0) {
     const auto &parameter = params[--end];
 
-    if (parameter.kind == ParamKind::KeywordOnly)
-      continue;
+    if (parameter.kind != ParamKind::PositionalOrKeyword) continue;
 
     auto &variable = m_Locals[call_frame.locals_index + parameter.local_index];
 
     if (!variable->is_tdz)
-      throw std::runtime_error(
-          std::format("Multiple values for argument '{}'", parameter.name));
+      throw std::runtime_error(std::format("ERROR [MULTIPLE_ARGS]: Multiple values for argument '{}'", parameter.name));
 
     variable->value = std::move(m_Stack.top());
     m_Stack.pop();
@@ -867,23 +923,20 @@ void ByteCodeVM::InvokeFunction(const VPtr &callable,
 
   for (const auto &parameter : code_object->params) {
     auto &variable = m_Locals[call_frame.locals_index + parameter.local_index];
-    if (variable->type != VALUE_TYPE::UNDEFINED)
-      continue;
+    if (variable->type != VALUE_TYPE::UNDEFINED) continue;
     if (parameter.has_default) {
       const auto value = code_object->constants[parameter.default_const_index];
       variable->value = value;
       variable->type = value->type;
-    } else
-      throw std::runtime_error(
-          std::format("Missing required argument '{}'", parameter.name));
+    } else if (parameter.kind != ParamKind::Args && parameter.kind != ParamKind::Kwargs)
+      throw std::runtime_error(std::format("ERROR [MISSING_ARGS]: Missing required argument '{}'", parameter.name));
   }
 
-  call_frame.code_object = code_object;
 
+  call_frame.code_object = code_object;
   callable->tp->nb_call(*this, callable);
 
   m_Locals.resize(call_frame.locals_index);
-
   m_FrameStack.pop_back();
 }
 

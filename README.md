@@ -64,10 +64,11 @@ const add2 = add // functions are objects too
 add2(1, 2)
 
 
-fn sum(*args) {
+fn sum(*args, **kwargs) {
    let s = 0
+   const multiplier = kwargs["multiplier"]
    for arg : args {
-      s += arg
+      s += arg * multiplier
    }
    
    return s
@@ -174,10 +175,4 @@ ctest
 - **CMake** 3.29+
 - Компилятор C++20 (GCC, MSVC)
 - **Catch2** для тестов 
-
-
----
-
-*Автор: ваше имя*  
-*По вопросам и предложениям: issue / pull request в этом репозитории.*
 

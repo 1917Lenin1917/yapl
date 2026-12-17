@@ -5,6 +5,7 @@
 #include <ranges>
 
 #include "yapl/ByteCodeVisitor.hpp"
+#include "yapl/CodeObject.hpp"
 #include "yapl/values/CodeObjectValue.hpp"
 #include "yapl/values/IntegerValue.hpp"
 
@@ -512,15 +513,41 @@ void ByteCodeVisitor::visit(const FunctionArgumentListASTNode &node)
     const auto& symbol = m_ResolutionResult.symbols.at(symbol_id);
     const std::size_t idx = m_CompileContextStack.back().AllocateLocal(symbol_id, symbol.name);
 
-    const auto kind = arg->is_keyword
-      ? ParamKind::KeywordOnly
-      : ParamKind::PositionalOrKeyword;
+    auto kind = ParamKind::PositionalOrKeyword;
+		// if (arg->is_args)    kind = ParamKind::Args;
+		// if (arg->is_kwargs)  kind = ParamKind::Kwargs;
+		if (arg->is_keyword) kind = ParamKind::KeywordOnly;
+
     m_CompileContextStack.back().CreateParameter(Parameter{
       .name        = symbol.name,
       .kind        = kind,
       .local_index = idx
     });
   }
+
+	if (node.args_arg) {
+    const auto& symbol_id = m_ResolutionResult.node_to_symbol.at(node.args_arg->id);
+    const auto& symbol = m_ResolutionResult.symbols.at(symbol_id);
+    const std::size_t idx = m_CompileContextStack.back().AllocateLocal(symbol_id, symbol.name);
+
+    m_CompileContextStack.back().CreateParameter(Parameter{
+      .name        = symbol.name,
+      .kind        = ParamKind::Args,
+      .local_index = idx
+    });
+	}
+
+	if (node.kwargs_arg) {
+    const auto& symbol_id = m_ResolutionResult.node_to_symbol.at(node.kwargs_arg->id);
+    const auto& symbol = m_ResolutionResult.symbols.at(symbol_id);
+    const std::size_t idx = m_CompileContextStack.back().AllocateLocal(symbol_id, symbol.name);
+
+    m_CompileContextStack.back().CreateParameter(Parameter{
+      .name        = symbol.name,
+      .kind        = ParamKind::Kwargs,
+      .local_index = idx
+    });
+	}
 }
 
 void ByteCodeVisitor::visit(const MethodCallASTNode &node)

@@ -57,6 +57,7 @@ add_executable(tests
 				${VALUES_SRC}
 				tests/test_lexer.cpp
 				tests/test_parser.cpp
+				tests/language/functions.cpp
 				src/Lexer.cpp
 				src/Parser.cpp
 				src/ASTNode.cpp
@@ -90,5 +91,9 @@ target_link_libraries(yapl PRIVATE OpenSSL::Crypto)
 target_precompile_headers(yapl PRIVATE
         <memory> <string> <vector> <utility> <format> <unordered_map> <iostream> <filesystem>
 )
+
+include(CTest)
+include(Catch)
+catch_discover_tests(tests ADD_TAGS_AS_LABELS)
 
 #set_target_properties(yapl PROPERTIES UNITY_BUILD ON)

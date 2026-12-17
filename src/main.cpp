@@ -110,7 +110,7 @@ int run_vm_mode(const std::filesystem::path &full_path) {
                                  module.GetLines());
 
       module.Generate();
-      module.SerializeCache();
+      // module.SerializeCache();
 
       ByteCodeVM VM{path};
       // VM.base_path = path; // I hate you.

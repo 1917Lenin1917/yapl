@@ -51,5 +51,11 @@
       "targets": ["yapl"],
       "jobs": 0
     }
-  ]
+  ],
+	"testPresets": [
+		{
+			"name": "tests",
+			"configurePreset": "debug"
+		}
+	]
 }

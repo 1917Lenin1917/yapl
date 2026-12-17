@@ -46,6 +46,8 @@ public:
 
   std::filesystem::path base_path;
 
+	std::ostream* out = &std::cout;
+
 private:
   void HandleUnaryOp(UnaryOp compare_type);
   void HandleBinaryOp(BinaryOp compare_type);

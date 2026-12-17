@@ -1,6 +1,10 @@
 //
 // Created by lenin on 07.03.2026.
 //
+//
+
+#include <filesystem>
+#include <stdexcept>
 
 #include "yapl/Module.hpp"
 
@@ -14,7 +18,13 @@
 namespace yapl {
 Module::Module(const std::filesystem::path &path, const std::string &name)
     : m_Path(path), m_Filename(name) {
-  std::ifstream source_file(m_Path / (m_Filename + ".yapl"));
+
+	auto full_path = m_Path / (m_Filename + ".yapl");
+	if (!std::filesystem::exists(full_path)) {
+		throw std::runtime_error(std::format("Module {} doesn't exist.\n", full_path.string()));
+	}
+
+  std::ifstream source_file(full_path);
   m_Text = {(std::istreambuf_iterator<char>(source_file)),
             std::istreambuf_iterator<char>()};
   m_SourceLines = get_lines_from_text(m_Text);
