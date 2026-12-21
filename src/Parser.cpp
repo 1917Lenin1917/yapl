@@ -1105,7 +1105,7 @@ auto Parser::FunctionArguments() -> ASTPtr
 
       args_arg = std::make_unique<FunctionArgumentASTNode>(
         identifier,
-        Token{TOKEN_TYPE::IDENTIFIER, new char[]{"any"}},
+        Token{TOKEN_TYPE::IDENTIFIER, "any"},
         true,
         false,
         false,
@@ -1169,7 +1169,7 @@ auto Parser::FunctionArguments() -> ASTPtr
     args.push_back(
       std::make_unique<FunctionArgumentASTNode>(
         identifier,
-        Token{TOKEN_TYPE::IDENTIFIER, new char[]{"any"}},
+        Token{TOKEN_TYPE::IDENTIFIER, "any"},
         false,
         false,
         false,

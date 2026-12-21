@@ -5,6 +5,7 @@
 #include <ranges>
 
 #include "yapl/ByteCodeVisitor.hpp"
+#include "yapl/ByteCode.hpp"
 #include "yapl/CodeObject.hpp"
 #include "yapl/values/CodeObjectValue.hpp"
 #include "yapl/values/IntegerValue.hpp"
@@ -40,7 +41,7 @@ std::shared_ptr<CodeObject> ByteCodeVisitor::visit_RootASTNode(const RootASTNode
     child_node->visit(*this);
   }
   m_CompileContextStack.pop_back();
-  m_ObjectStack.back()->op_codes.push_back(HALT);
+	Emit(node.range, HALT);
 
   return m_ObjectStack.back();
 }
@@ -53,11 +54,10 @@ void ByteCodeVisitor::visit(const VariableASTNode &node)
   const auto& symbol = m_ResolutionResult.symbols.at(symbol_id);
   const std::size_t locals_idx = m_CompileContextStack.back().AllocateLocal(symbol_id, symbol.name);
 
-  if (node.value) { node.value->visit(*this); }
-  else { current_object->op_codes.push_back(LOAD_UNDEF); }
+  if (node.value) node.value->visit(*this);
+  else            Emit(node.range, LOAD_UNDEF); 
 
-  current_object->op_codes.push_back(INIT_VAR);
-  current_object->op_codes.push_back(static_cast<OpCode>(locals_idx));
+	Emit(node.range, INIT_VAR, {locals_idx});
 }
 
 void ByteCodeVisitor::visit(const UnaryOpASTNode &node)
@@ -66,26 +66,15 @@ void ByteCodeVisitor::visit(const UnaryOpASTNode &node)
 
   node.RHS->visit(*this);
 
-  current_object->op_codes.push_back(UNARY_OP);
+	UnaryOp op;
   switch (node.op.type)
   {
-    case TOKEN_TYPE::PLUS:
-    {
-      current_object->op_codes.push_back(static_cast<OpCode>(POS));
-      break;
-    }
-    case TOKEN_TYPE::MINUS:
-    {
-      current_object->op_codes.push_back(static_cast<OpCode>(NEG));
-      break;
-    }
-    case TOKEN_TYPE::NOT:
-    {
-      current_object->op_codes.push_back(static_cast<OpCode>(NOT));
-      break;
-    }
+    case TOKEN_TYPE::PLUS:  op = POS; break;
+    case TOKEN_TYPE::MINUS: op = NEG; break;
+    case TOKEN_TYPE::NOT:   op = NOT; break;
     default: throw std::runtime_error("Unhandled token");
   }
+	Emit(node.range, UNARY_OP, {op});
 }
 
 void ByteCodeVisitor::visit(const BinaryOpASTNode &node)
@@ -95,64 +84,25 @@ void ByteCodeVisitor::visit(const BinaryOpASTNode &node)
   node.LHS->visit(*this);
   node.RHS->visit(*this);
 
-  current_object->op_codes.push_back(BINARY_OP);
-
+	BinaryOp op;
   switch (node.op.type) {
-    case TOKEN_TYPE::PLUS:
-      current_object->op_codes.push_back(static_cast<OpCode>(ADD));
-      break;
-
-    case TOKEN_TYPE::TIMES:
-      current_object->op_codes.push_back(static_cast<OpCode>(MUL));
-      break;
-
-    case TOKEN_TYPE::MINUS:
-      current_object->op_codes.push_back(static_cast<OpCode>(SUB));
-      break;
-
-    case TOKEN_TYPE::SLASH:
-      current_object->op_codes.push_back(static_cast<OpCode>(DIV));
-      break;
-
-    case TOKEN_TYPE::MOD:
-      current_object->op_codes.push_back(static_cast<OpCode>(MOD));
-      break;
-
-    case TOKEN_TYPE::LT:
-      current_object->op_codes.push_back(static_cast<OpCode>(LT));
-      break;
-
-    case TOKEN_TYPE::GT:
-      current_object->op_codes.push_back(static_cast<OpCode>(GT));
-      break;
-
-    case TOKEN_TYPE::LQ:
-      current_object->op_codes.push_back(static_cast<OpCode>(LQ));
-      break;
-
-    case TOKEN_TYPE::GQ:
-      current_object->op_codes.push_back(static_cast<OpCode>(GQ));
-      break;
-
-    case TOKEN_TYPE::EQ:
-      current_object->op_codes.push_back(static_cast<OpCode>(EQ));
-      break;
-
-    case TOKEN_TYPE::NEQ:
-      current_object->op_codes.push_back(static_cast<OpCode>(NEQ));
-      break;
-
-    case TOKEN_TYPE::AND:
-      current_object->op_codes.push_back(static_cast<OpCode>(AND));
-      break;
-
-    case TOKEN_TYPE::OR:
-      current_object->op_codes.push_back(static_cast<OpCode>(OR));
-      break;
-
+    case TOKEN_TYPE::PLUS:  op = ADD; break;
+    case TOKEN_TYPE::TIMES: op = MUL; break;
+    case TOKEN_TYPE::MINUS: op = SUB; break;
+    case TOKEN_TYPE::SLASH: op = DIV; break;
+    case TOKEN_TYPE::MOD:   op = MOD; break;
+    case TOKEN_TYPE::LT:    op = LT;  break;
+    case TOKEN_TYPE::GT:    op = GT;  break;
+    case TOKEN_TYPE::LQ:    op = LQ;  break;
+    case TOKEN_TYPE::GQ:    op = GQ;  break;
+    case TOKEN_TYPE::EQ:    op = EQ;  break;
+    case TOKEN_TYPE::NEQ:   op = NEQ; break;
+    case TOKEN_TYPE::AND:   op = AND; break;
+    case TOKEN_TYPE::OR:    op = OR;  break;
     default: throw std::runtime_error("Unhandled token");
   }
 
+	Emit(node.range, BINARY_OP, {op});
 }
 
 void ByteCodeVisitor::visit(const IdentifierASTNode &node)
@@ -167,8 +117,7 @@ void ByteCodeVisitor::visit(const IdentifierASTNode &node)
   {
     std::size_t index = m_CompileContextStack.back().GetOrCreateNameIndex(symbol_id, symbol.name);
 
-    current_object->op_codes.push_back( next_identifier_as_store_name ? STORE_BUILTIN : LOAD_BUILTIN);
-    current_object->op_codes.push_back(static_cast<OpCode>(index));
+		Emit(node.range, next_identifier_as_store_name ? STORE_BUILTIN : LOAD_BUILTIN, {index});
     next_identifier_as_store_name = false;
     return;
   }
@@ -191,8 +140,7 @@ void ByteCodeVisitor::visit(const IdentifierASTNode &node)
     {
       std::size_t index = m_CompileContextStack.at(0).GetLocalIndex(symbol_id);
 
-      current_object->op_codes.push_back( next_identifier_as_store_name ? STORE_GLOBAL : LOAD_GLOBAL);
-      current_object->op_codes.push_back(static_cast<OpCode>(index));
+			Emit(node.range, next_identifier_as_store_name ? STORE_GLOBAL : LOAD_GLOBAL, {index});
       next_identifier_as_store_name = false;
       return;
     }
@@ -201,36 +149,34 @@ void ByteCodeVisitor::visit(const IdentifierASTNode &node)
   {
     std::size_t index = m_CompileContextStack.back().GetLocalIndex(symbol_id);
 
-    current_object->op_codes.push_back( next_identifier_as_store_name ? STORE_LOCAL : LOAD_LOCAL);
-    current_object->op_codes.push_back(static_cast<OpCode>(index));
+		Emit(node.range, next_identifier_as_store_name ? STORE_LOCAL : LOAD_LOCAL, {index});
     next_identifier_as_store_name = false;
     return;
   }
   std::size_t index = m_CompileContextStack.back().GetOrCreateNameIndex(symbol_id, symbol.name);
 
-  current_object->op_codes.push_back( next_identifier_as_store_name ? STORE_NAME : LOAD_NAME);
-  current_object->op_codes.push_back(static_cast<OpCode>(index));
+	Emit(node.range, next_identifier_as_store_name ? STORE_NAME : LOAD_NAME, {index});
   next_identifier_as_store_name = false;
 }
 
 void ByteCodeVisitor::visit(const IntegerASTNode &node)
 {
-  return emitConstantForNode<int, IntegerValue>(node.value);
+  emitConstantForNode<int, IntegerValue>(node.value, node.range);
 }
 
 void ByteCodeVisitor::visit(const FloatASTNode &node)
 {
-  emitConstantForNode<float, FloatValue>(node.value);
+  emitConstantForNode<float, FloatValue>(node.value, node.range);
 }
 
 void ByteCodeVisitor::visit(const BooleanASTNode &node)
 {
-  emitConstantForNode<bool, BooleanValue>(node.value);
+  emitConstantForNode<bool, BooleanValue>(node.value, node.range);
 }
 
 void ByteCodeVisitor::visit(const StringASTNode &node)
 {
-  emitConstantForNode<std::string, StringValue>(node.value);
+  emitConstantForNode<std::string, StringValue>(node.value, node.range);
 }
 
 void ByteCodeVisitor::visit(const ArrayASTNode &node)
@@ -239,8 +185,7 @@ void ByteCodeVisitor::visit(const ArrayASTNode &node)
     value->visit(*this);
 
   const auto current_object = m_ObjectStack.back();
-  current_object->op_codes.push_back(MAKE_ARR);
-  current_object->op_codes.push_back(static_cast<OpCode>(node.values.size()));
+	Emit(node.range, MAKE_ARR, {node.values.size()});
 }
 
 void ByteCodeVisitor::visit(const DictASTNode &node)
@@ -254,8 +199,7 @@ void ByteCodeVisitor::visit(const DictASTNode &node)
   }
 
   const auto current_object = m_ObjectStack.back();
-  current_object->op_codes.push_back(MAKE_DICT);
-  current_object->op_codes.push_back(static_cast<OpCode>(len));
+	Emit(node.range, MAKE_DICT, {len});
 }
 
 void ByteCodeVisitor::visit(const IfElseExpressionASTNode &node)
@@ -264,17 +208,13 @@ void ByteCodeVisitor::visit(const IfElseExpressionASTNode &node)
 
   node.condition->visit(*this);
 
-  current_object->op_codes.push_back(JMP_IF_FALSE);
-  current_object->op_codes.push_back(static_cast<OpCode>(0));
-  const std::size_t jmp_if_false_operand_idx = current_object->op_codes.size() - 1;
+  const std::size_t jmp_if_false_operand_idx = Emit(node.range, JMP_IF_FALSE, {0}) + 1;
 
   node.true_scope->visit(*this);
 
   if (node.false_scope)
   {
-    current_object->op_codes.push_back(JMP);
-    current_object->op_codes.push_back(static_cast<OpCode>(0));
-    const std::size_t jmp_operand_idx = current_object->op_codes.size() - 1;
+    const std::size_t jmp_operand_idx = Emit(node.range, JMP, {0}) + 1;
 
     const std::size_t else_start_ip = current_object->op_codes.size();
     current_object->op_codes[jmp_if_false_operand_idx] =
@@ -299,14 +239,9 @@ void ByteCodeVisitor::visit(const ScopeASTNode &node)
   const auto current_object = m_ObjectStack.back();
 
   for (const auto& child_node : node.nodes)
-  {
     child_node->visit(*this);
-  }
   for (std::size_t idx = 0; idx < current_object->locals.size(); idx++)
-  {
-    current_object->op_codes.push_back(DEINIT_VAR);
-    current_object->op_codes.push_back(static_cast<OpCode>(idx));
-  }
+		Emit(node.range, DEINIT_VAR, {idx}); // TODO: this probably shoudn't be node.range, just the last line?
 }
 
 void ByteCodeVisitor::visit(const ForLoopASTNode &node)
@@ -322,17 +257,13 @@ void ByteCodeVisitor::visit(const ForLoopASTNode &node)
   const std::size_t cond_start = current_object->op_codes.size();
   node.condition->visit(*this);
 
-  current_object->op_codes.push_back(JMP_IF_FALSE);
-  current_object->op_codes.push_back(static_cast<OpCode>(0)); // placeholder
-  const size_t jmp_out_len_idx = current_object->op_codes.size() - 1; // index of placeholder
+  const size_t jmp_out_len_idx = Emit(node.condition->range, JMP_IF_FALSE, {0}) + 1; 
 
   node.scope->visit(*this);
   node.increment->visit(*this);
 
   // 6) jump back to condition start (node_value)
-  current_object->op_codes.push_back(JMP);
-  current_object->op_codes.push_back(static_cast<OpCode>(0)); // placeholder
-  const std::size_t jmp_back_len_idx = current_object->op_codes.size() - 1;
+  const std::size_t jmp_back_len_idx = Emit(node.condition->range, JMP, {0}) + 1;
 
   // Patch backward jump:
   // immediate = target_index - (len_idx + 1)  ==> jump from after-immediate to cond_start
@@ -360,30 +291,23 @@ void ByteCodeVisitor::visit(const ForEachLoopASTNode &node)
 
   // std::size_t index = m_CompileContextStack.back().AllocateLocal(symbol_id, symbol.name);
   m_CompileContextStack.back().co->locals.push_back(node.identifier.value);
-  const std::size_t index = m_CompileContextStack.back().co->locals.size() - 1;
+  std::size_t index = m_CompileContextStack.back().co->locals.size() - 1;
 
-  current_object->op_codes.push_back(LOAD_UNDEF);
-
-  current_object->op_codes.push_back(INIT_VAR);
-  current_object->op_codes.push_back(static_cast<OpCode>(index));
+	Emit(node.identifier.range, LOAD_UNDEF);
+	Emit(node.identifier.range, INIT_VAR, {index});
 
   node.iterable_expr->visit(*this);
-  current_object->op_codes.push_back(GET_ITER);
+	Emit(node.iterable_expr->range, GET_ITER);
 
-  current_object->op_codes.push_back(FOR_ITER);
-  current_object->op_codes.push_back(static_cast<OpCode>(0));
-  auto idx = current_object->op_codes.size() - 1;
+	std::size_t idx = Emit(node.iterable_expr->range, FOR_ITER, {0}) + 1;
 
-  current_object->op_codes.push_back(STORE_LOCAL);
-  current_object->op_codes.push_back(static_cast<OpCode>(index));
+	Emit(node.identifier.range, STORE_LOCAL, {index});
 
   node.scope->visit(*this);
 
   current_object->op_codes.at(idx) = static_cast<OpCode>(current_object->op_codes.size() - idx + 1);
 
-  current_object->op_codes.push_back(JMP);
-  current_object->op_codes.push_back(static_cast<OpCode>(idx - current_object->op_codes.size() - 2));
-
+	Emit(node.range, JMP, {idx - current_object->op_codes.size() - 3});
   // m_CompileContextStack.pop_back();
 }
 
@@ -394,16 +318,10 @@ void ByteCodeVisitor::visit(const WhileLoopASTNode &node)
   const std::size_t cond_start = current_object->op_codes.size();
 
   node.condition->visit(*this);
-
-  current_object->op_codes.push_back(JMP_IF_FALSE);
-  current_object->op_codes.push_back(static_cast<OpCode>(0));
-  const std::size_t jmp_out_len_idx = current_object->op_codes.size() - 1;
+  std::size_t jmp_out_len_idx = Emit(node.condition->range, JMP_IF_FALSE, {0}) + 1; 
 
   node.scope->visit(*this);
-
-  current_object->op_codes.push_back(JMP);
-  current_object->op_codes.push_back(static_cast<OpCode>(0)); // placeholder
-  const std::size_t jmp_back_len_idx = current_object->op_codes.size() - 1;
+  std::size_t jmp_back_len_idx = Emit(node.condition->range, JMP, {0}) + 1; 
 
   const std::size_t back = cond_start - jmp_back_len_idx - 1;
   current_object->op_codes[jmp_back_len_idx] = static_cast<OpCode>(back);
@@ -431,7 +349,7 @@ void ByteCodeVisitor::visit(const FunctionASTNode &node)
   const std::size_t symbol_id = m_ResolutionResult.node_to_symbol.at(node.id);
   const auto& symbol = m_ResolutionResult.symbols.at(symbol_id);
 
-  m_ObjectStack.push_back(std::make_shared<CodeObject>(CodeObject{ .name = symbol.name }));
+  m_ObjectStack.push_back(std::make_shared<CodeObject>(CodeObject{ .module = false, .name = symbol.name }));
   m_CompileContextStack.push_back({
     .resolution_result = m_ResolutionResult,
     .co = m_ObjectStack.back(),
@@ -449,11 +367,8 @@ void ByteCodeVisitor::visit(const FunctionASTNode &node)
 
   m_CompileContextStack.back().GetOrCreateNameIndex(symbol_id, symbol.name);
 
-  current_object->op_codes.push_back(LOAD_CONST);
-  current_object->op_codes.push_back(static_cast<OpCode>(idx));
-
-  current_object->op_codes.push_back(MAKE_FUNC);
-
+	Emit(node.range, LOAD_CONST, {idx});
+	Emit(node.range, MAKE_FUNC);
 }
 
 void ByteCodeVisitor::visit(const FunctionDeclASTNode &node)
@@ -466,7 +381,7 @@ void ByteCodeVisitor::visit(const ReturnStatementASTNode &node)
   node.expr->visit(*this);
 
   auto& current_object = m_ObjectStack.back();
-  current_object->op_codes.push_back(RETURN);
+	Emit(node.range, RETURN);
 }
 
 void ByteCodeVisitor::visit(const FunctionCallASTNode &node)
@@ -490,17 +405,8 @@ void ByteCodeVisitor::visit(const FunctionCallASTNode &node)
 
   const auto current_object = m_ObjectStack.back();
 
-  if (kw_args > 0)
-  {
-    current_object->op_codes.push_back(KW_CALL);
-    current_object->op_codes.push_back(static_cast<OpCode>(pos_args));
-    current_object->op_codes.push_back(static_cast<OpCode>(kw_args));
-  }
-  else
-  {
-    current_object->op_codes.push_back(CALL);
-    current_object->op_codes.push_back(static_cast<OpCode>(pos_args));
-  }
+  if (kw_args) Emit(node.range, KW_CALL, {pos_args, kw_args});
+  else 			   Emit(node.range, CALL, {pos_args});
 }
 
 void ByteCodeVisitor::visit(const FunctionArgumentListASTNode &node)
@@ -577,19 +483,8 @@ void ByteCodeVisitor::visit(const MethodCallASTNode &node)
   m_CompileContextStack.back().co->names.push_back(node.name.value);
   const std::size_t index = m_CompileContextStack.back().co->names.size() - 1;
 
-  if (kw_args > 0)
-  {
-    current_object->op_codes.push_back(KW_CALL_METHOD);
-    current_object->op_codes.push_back(static_cast<OpCode>(index));
-    current_object->op_codes.push_back(static_cast<OpCode>(pos_args));
-    current_object->op_codes.push_back(static_cast<OpCode>(kw_args));
-  }
-  else
-  {
-    current_object->op_codes.push_back(CALL_METHOD);
-    current_object->op_codes.push_back(static_cast<OpCode>(index));
-    current_object->op_codes.push_back(static_cast<OpCode>(pos_args));
-  }
+  if (kw_args) Emit(node.range, KW_CALL_METHOD, {index, pos_args, kw_args});
+  else         Emit(node.range, CALL_METHOD, {index, pos_args});
 }
 
 void ByteCodeVisitor::visit(const GetPropertyASTNode &node)
@@ -600,8 +495,7 @@ void ByteCodeVisitor::visit(const GetPropertyASTNode &node)
   m_CompileContextStack.back().co->names.push_back(node.name.value);
   const std::size_t index = m_CompileContextStack.back().co->names.size() - 1;
 
-  current_object->op_codes.push_back(GET_PROPERTY);
-  current_object->op_codes.push_back(static_cast<OpCode>(index));
+	Emit(node.range, GET_PROPERTY, {index});
 }
 
 void ByteCodeVisitor::visit(const SetPropertyASTNode &node)
@@ -616,10 +510,9 @@ void ByteCodeVisitor::visit(const SetPropertyASTNode &node)
 
   // const std::size_t index = m_CompileContextStack.back().GetOrCreateNameIndex(symbol_id, symbol.name);
   m_CompileContextStack.back().co->names.push_back(node.name.value);
-  const std::size_t index = m_CompileContextStack.back().co->names.size() - 1;
+  std::size_t index = m_CompileContextStack.back().co->names.size() - 1;
 
-  current_object->op_codes.push_back(SET_PROPERTY);
-  current_object->op_codes.push_back(static_cast<OpCode>(index));
+	Emit(node.range, SET_PROPERTY, {index});
 }
 
 void ByteCodeVisitor::visit(const ClassASTNode &node)
@@ -650,10 +543,8 @@ void ByteCodeVisitor::visit(const ClassASTNode &node)
     current_object->constants.push_back(mk_code_obj(method_code_object));
     const std::size_t code_idx = current_object->constants.size() - 1;
 
-    current_object->op_codes.push_back(LOAD_CONST);
-    current_object->op_codes.push_back(static_cast<OpCode>(code_idx));
-
-    emitConstantForNode<std::string, StringValue>(decl_node->name.value);
+		Emit(_method_node->range, LOAD_CONST, {code_idx});
+    emitConstantForNode<std::string, StringValue>(decl_node->name.value, decl_node->range);
   }
 
   const auto& symbol_id = m_ResolutionResult.node_to_symbol.at(node.id);
@@ -661,9 +552,7 @@ void ByteCodeVisitor::visit(const ClassASTNode &node)
 
   const std::size_t name_index = m_CompileContextStack.back().GetOrCreateNameIndex(symbol_id, symbol.name);
 
-  current_object->op_codes.push_back(MAKE_TYPE);
-  current_object->op_codes.push_back(static_cast<OpCode>(name_index));
-  current_object->op_codes.push_back(static_cast<OpCode>(node.member_functions.size()));
+	Emit(node.range, MAKE_TYPE, {name_index, node.member_functions.size()});
 }
 
 void ByteCodeVisitor::visit(const ExportASTNode &node)
@@ -695,18 +584,17 @@ void ByteCodeVisitor::visit(const ImportASTNode &node)
 
   node.module->visit(*this);
 
-  current_object->op_codes.push_back(LOAD_MODULE);
+	Emit(node.range, LOAD_MODULE);
 
   for (const auto& identifier : node.identifiers)
   {
     const std::size_t symbol_id = scope.name_to_symbol.at(identifier.value);
     const std::size_t index = m_CompileContextStack.back().GetOrCreateNameIndex(symbol_id, identifier.value);
 
-    current_object->op_codes.push_back(IMPORT_NAME);
-    current_object->op_codes.push_back(static_cast<OpCode>(index));
+		Emit(identifier.range, IMPORT_NAME, {index});
   }
 
-  current_object->op_codes.push_back(POP);
+	Emit(node.range, POP);
 }
 
 void ByteCodeVisitor::visit(const IndexASTNode &node)
@@ -722,7 +610,7 @@ void ByteCodeVisitor::visit(const IndexASTNode &node)
     return;
   }
 
-  current_object->op_codes.push_back(GET_INDEX);
+	Emit(node.range, GET_INDEX);
 }
 
 void ByteCodeVisitor::visit(const StatementIndexASTNode &node)
@@ -731,14 +619,13 @@ void ByteCodeVisitor::visit(const StatementIndexASTNode &node)
   node.identifier->visit(*this);
   node.RHS->visit(*this);
 
-  const auto current_object = m_ObjectStack.back();
-  current_object->op_codes.push_back(SET_INDEX);
+	Emit(node.range, SET_INDEX);
 }
 
 void ByteCodeVisitor::visit(const KeyParamExpressionASTNode &node)
 {
   node.expression->visit(*this);
-  emitConstantForNode<std::string, StringValue>(node.identifier.value);
+  emitConstantForNode<std::string, StringValue>(node.identifier.value, node.identifier.range);
 }
 
 }

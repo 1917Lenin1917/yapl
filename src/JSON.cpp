@@ -7,6 +7,7 @@
 
 namespace yapl {
 
+JSON::JSON() : value(nullptr) {}
 JSON::JSON(std::nullptr_t o) : value(std::move(o)) {}
 JSON::JSON(std::int64_t o) : value(std::move(o)) {}
 JSON::JSON(std::size_t o) : value(std::move((std::int64_t)o)) {}

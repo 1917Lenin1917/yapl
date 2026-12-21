@@ -91,6 +91,44 @@ int run_diagnostics_stdin_mode(const std::filesystem::path &full_path) {
   }
 }
 
+int run_disassemble_mode(const std::filesystem::path &full_path, bool json) {
+  try {
+    const auto path = full_path.parent_path();
+    const auto filename = full_path.filename();
+
+    auto module = Module{path, filename.stem().string()};
+
+    if (module.IsCacheValid()) {
+      module.DeserializeCache();
+    } else {
+      module.Tokenize();
+      module.Parse();
+      const auto result = module.Resolve();
+      ThrowIfHasDiagnosticErrors(filename.string(),
+                                 result->diagnostics,
+                                 module.GetLines());
+
+      module.Generate();
+			if (json) {
+				std::cout << JSON{*module.GetCodeObject()}.to_string();
+			} else {
+				module.GetCodeObject()->Print();
+			}
+      return 0;
+    }
+  } catch (const DiagnosticsError &error) {
+    std::cerr << error.what() << std::endl;
+    return 1;
+  } catch (const SyntaxError &error) {
+    std::cerr << error.what() << std::endl;
+    return 1;
+  } catch (const std::runtime_error &error) {
+    std::cerr << error.what() << std::endl;
+    return 1;
+  }
+
+	return 0;
+}
 int run_vm_mode(const std::filesystem::path &full_path) {
 
   try {
@@ -145,6 +183,13 @@ int main(int argc, char **argv) {
 
   const std::string first_argument = argv[1];
 
+	// TODO: create a real params parser
+  if (first_argument == "--disassemble") {
+		bool json = false;
+    if (argc == 4 && std::string(argv[2]) == "--json") { json = true; }
+		const auto full_path = std::filesystem::path(argv[json ? 3 : 2]);
+		return run_disassemble_mode(full_path, json);
+	}
   if (first_argument == "--diagnostics") {
     if (argc == 3) {
       const auto full_path = std::filesystem::path(argv[2]);

@@ -27,6 +27,7 @@ using JSONObject = std::map<std::string, JSON>;
 class JSON {
 
 public:
+	JSON();               // null
   JSON(std::nullptr_t); // null
   JSON(std::int64_t);   // number
   JSON(std::size_t);    // number

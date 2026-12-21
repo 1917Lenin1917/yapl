@@ -8,6 +8,7 @@
 
 #include "yapl/values/Value.hpp"
 #include "yapl/CodeObject.hpp"
+#include "yapl/values/StringValue.hpp"
 
 namespace yapl {
 
@@ -30,6 +31,11 @@ inline TypeObject* CodeObjectTypeObject = nullptr;
 static void init_code_object_type_object()
 {
   CodeObjectTypeObject = new TypeObject{ .name = "CodeObject" };
+  CodeObjectTypeObject->nb_str = [](const VPtr& self)
+  {
+    auto name = as_code_obj(self.get())->code_object->name;
+    return mk_str(std::format("<code \"{}\">", name));
+  };
 }
 
 }

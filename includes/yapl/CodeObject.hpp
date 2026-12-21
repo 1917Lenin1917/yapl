@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ByteCode.hpp"
+#include "yapl/Position.hpp"
 
 
 namespace yapl {
@@ -31,6 +32,8 @@ struct Parameter {
 
   [[nodiscard]] std::vector<std::byte> Serialize() const;
   [[nodiscard]] static Parameter Deserialize(const std::vector<std::byte>& bytes, std::size_t& offset);
+
+  operator yapl::JSON() const;
 };
 
 enum class ExportKind : std::uint8_t
@@ -47,10 +50,13 @@ struct Export
 
   [[nodiscard]] std::vector<std::byte> Serialize() const;
   [[nodiscard]] static Export Deserialize(const std::vector<std::byte>& bytes, std::size_t& offset);
+
+  operator yapl::JSON() const;
 };
 
-struct CodeObject
+struct CodeObject // TODO: add a kind field to differentiate from functions and modules
 {
+	bool module = true;
   std::vector<OpCode> op_codes;
 
   std::string name;
@@ -60,10 +66,14 @@ struct CodeObject
   std::vector<std::string> names;
   std::vector<Parameter> params;
   std::vector<Export> exports;
+	std::unordered_map<std::size_t, Location> source_map; // OpCode index : Source file location
 
 
   [[nodiscard]] std::vector<std::byte> Serialize() const;
   [[nodiscard]] static CodeObject Deserialize(const std::vector<std::byte>& bytes, std::size_t& offset);
+
+	auto Print(std::ostream& out = std::cout, std::string parent = "") const -> void;
+  operator yapl::JSON() const;
 };
 
 void print_code_object(const CodeObject& code_object, std::ostream& output = std::cout);

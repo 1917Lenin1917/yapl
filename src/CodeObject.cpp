@@ -4,8 +4,13 @@
 
 #include "yapl/CodeObject.hpp"
 
+#include "yapl/JSON.hpp"
+#include "yapl/ByteCode.hpp"
 #include "yapl/Serialization.hpp"
 #include "yapl/values/Value.hpp"
+#include "yapl/values/CodeObjectValue.hpp"
+#include <format>
+#include <sstream>
 
 namespace yapl {
 std::vector<std::byte> Parameter::Serialize() const
@@ -44,6 +49,24 @@ Parameter Parameter::Deserialize(const std::vector<std::byte> &bytes, std::size_
   };
 }
 
+Parameter::operator JSON() const {
+	std::string kind;
+	switch(this->kind) {
+		case ParamKind::Args               : kind = "ARGS"     ; break;
+		case ParamKind::Kwargs             : kind = "KWARGS"   ; break;
+		case ParamKind::KeywordOnly        : kind = "KW"       ; break;
+		case ParamKind::PositionalOrKeyword: kind = "POS_OR_KW"; break;
+	}
+
+	return {
+		{ "name",       this->name },
+		{ "kind",       kind },
+		{ "hasDefault", this->has_default },
+		{ "constIndex", this->default_const_index },
+		{ "localIndex", this->local_index },
+	};
+}
+
 std::vector<std::byte> Export::Serialize() const
 {
     std::vector<std::byte> buffer;
@@ -71,6 +94,20 @@ Export Export::Deserialize(const std::vector<std::byte> &bytes, std::size_t &off
     .index = static_cast<std::size_t>(index),
     .name = module_name,
   };
+}
+
+Export::operator JSON() const {
+	std::string kind;
+	switch(this->kind) {
+		case ExportKind::LOCAL: kind = "LOCAL"; break;
+		case ExportKind::NAME : kind = "NAME" ; break;
+	}
+
+	return {
+		{ "kind",  kind },
+		{ "index", index },
+		{ "name",  name },
+	};
 }
 
 std::vector<std::byte> CodeObject::Serialize() const
@@ -191,225 +228,207 @@ CodeObject CodeObject::Deserialize(const std::vector<std::byte> &bytes, std::siz
   };
 }
 
-
-void print_code_object(const CodeObject &code_object, std::ostream &output)
+auto PrintConstants(
+	std::ostream& out,
+	const std::vector<std::shared_ptr<Value>>& constants,
+	size_t indent_count = 2
+)
 {
-  output << "CodeObject \"" << code_object.name << "\"\n";
-  output << "  args: " << code_object.params.size() << "\n";
-  output << "  constants: " << code_object.constants.size() << "\n";
-  output << "  locals: " << code_object.locals.size() << "\n";
-  output << "  names: " << code_object.names.size() << "\n";
-  output << "  bytecode size: " << code_object.op_codes.size() << "\n\n";
+	if (constants.empty()) return;
 
-  std::size_t instruction_pointer = 0;
-  const std::size_t opcodes_size = code_object.op_codes.size();
-
-  auto read_operand = [&](std::size_t& ip, std::size_t& operand) -> bool {
-    if (ip >= opcodes_size) {
-      return false;
-    }
-    operand = static_cast<std::size_t>(code_object.op_codes[ip]);
-    ++ip;
-    return true;
-  };
-
-  while (instruction_pointer < opcodes_size) {
-    const std::size_t opcode_index = instruction_pointer;
-    const OpCode opcode = code_object.op_codes[instruction_pointer];
-    ++instruction_pointer;
-
-    output << opcode_index << ":\t" << opcode_to_string(opcode);
-
-    switch (opcode) {
-      case OpCode::LOAD_CONST:
-      {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-          if (operand < code_object.constants.size() && code_object.constants[operand]) {
-            output << " (";
-            output << code_object.constants[operand]->print();
-            output << ")";
-          }
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::LOAD_LOCAL:
-      case OpCode::STORE_LOCAL:
-      case OpCode::DEINIT_VAR:
-      case OpCode::INIT_VAR: {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-          if (operand < code_object.locals.size()) {
-            output << " (" << code_object.locals[operand] << ")";
-          }
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::MAKE_ARR:
-      case OpCode::CALL: {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-      case OpCode::KW_CALL: {
-        std::size_t pos_arg_amount = 0;
-        if (read_operand(instruction_pointer, pos_arg_amount)) {
-          output << " " << pos_arg_amount << " ";
-        } else {
-          output << " <missing operand> ";
-        }
-        std::size_t kw_arg_amount = 0;
-        if (read_operand(instruction_pointer, kw_arg_amount)) {
-          output << " " << kw_arg_amount;
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::MAKE_TYPE:
-      {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-          if (operand < code_object.names.size()) {
-            output << " (" << code_object.names[operand] << ")";
-          }
-        } else {
-          output << " <missing operand>";
-        }
-        std::size_t method_amount = 0;
-        if (read_operand(instruction_pointer, method_amount)) {
-          output << " " << method_amount;
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::CALL_METHOD:
-      {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-          if (operand < code_object.names.size()) {
-            output << " (" << code_object.names[operand] << ")";
-          }
-        } else {
-          output << " <missing operand>";
-        }
-        std::size_t method_amount = 0;
-        if (read_operand(instruction_pointer, method_amount)) {
-          output << " " << method_amount;
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::KW_CALL_METHOD:
-      {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-          if (operand < code_object.names.size()) {
-            output << " (" << code_object.names[operand] << ")";
-          }
-        } else {
-          output << " <missing operand>";
-        }
-        std::size_t method_amount = 0;
-        if (read_operand(instruction_pointer, method_amount)) {
-          output << " " << method_amount;
-        } else {
-          output << " <missing operand>";
-        }
-        std::size_t method_amount_2 = 0;
-        if (read_operand(instruction_pointer, method_amount_2)) {
-          output << " " << method_amount_2;
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::IMPORT_NAME:
-      case OpCode::LOAD_NAME:
-      case OpCode::STORE_NAME:
-      case OpCode::SET_PROPERTY:
-      case OpCode::GET_PROPERTY:
-      {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-          if (operand < code_object.names.size()) {
-            output << " (" << code_object.names[operand] << ")";
-          }
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::BINARY_OP: {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          const BinaryOp binary_op = static_cast<BinaryOp>(operand);
-          output << " " << binary_op_to_string(binary_op);
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::JMP:
-      case OpCode::JMP_IF_FALSE: {
-        std::size_t operand = 0;
-        if (read_operand(instruction_pointer, operand)) {
-          output << " " << operand;
-        } else {
-          output << " <missing operand>";
-        }
-        output << "\n";
-        break;
-      }
-
-      case OpCode::LOAD_MODULE:
-      case OpCode::POP:
-      case OpCode::NOP:
-      case OpCode::RETURN:
-      case OpCode::HALT:
-      case OpCode::LOAD_UNDEF:
-      case OpCode::MAKE_FUNC: {
-        output << "\n";
-        break;
-      }
-    }
-  }
-}
+	auto indent = std::string(indent_count, ' ');
+	out << "CONSTANTS:\n";
+	for (size_t i = 0; i < constants.size(); i++) 
+		out << indent << "[" << i << "] " << constants[i]->print() << "\n";
+	out << "\n";
 }
 
-// current_object.op_codes.push_back(MAKE_TYPE);
-// current_object.op_codes.push_back(static_cast<OpCode>(name_index));
-// current_object.op_codes.push_back(static_cast<OpCode>(node.member_functions.size()));
+auto PrintStrings(
+	std::ostream& out,
+	const std::vector<std::string>& vector,
+	std::string_view name,
+	size_t indent_count = 2
+)
+{
+	if (vector.empty()) return;
+
+	auto indent = std::string(indent_count, ' ');
+	out << name << ":\n";
+	for (size_t i = 0; i < vector.size(); i++) 
+		out << indent << "[" << i << "] " << vector[i] << "\n";
+	out << "\n";
+}
+
+auto PrintParams(
+	std::ostream& out,
+	const std::vector<Parameter>& params,
+	const std::vector<std::shared_ptr<Value>>& constants,
+	size_t indent_count = 2
+)
+{
+	if (params.empty()) return;
+
+	auto indent = std::string(indent_count, ' ');
+	out << "PARAMS:\n";
+	for (size_t i = 0; i < params.size(); i++) {
+		auto item = params[i];
+		out << indent << "[" << i << "] ";
+		switch (item.kind) {
+			case ParamKind::PositionalOrKeyword:      break;
+			case ParamKind::KeywordOnly: out << "=";  break;
+			case ParamKind::Args:	       out << "*";  break;
+			case ParamKind::Kwargs:	     out << "**"; break;
+		}
+		out << item.name;
+		if (item.has_default) out << " = " << constants[item.default_const_index]->print();
+		out << '\n';
+	}
+	out << "\n";
+}
+
+auto PrintExports(
+	std::ostream& out,
+	const std::vector<Export>& exports,
+	size_t indent_count = 2
+)
+{
+	if (exports.empty()) return;
+		
+	auto indent = std::string(indent_count, ' ');
+	out << "EXPORTS:\n";
+	for (size_t i = 0; i < exports.size(); i++) 
+		out << indent << "[" << i << "] " << exports[i].name << "\n";
+	out << "\n";
+}
+
+auto PrintInstructions(
+	std::ostream& out,
+	const std::vector<OpCode>& opcodes,
+	const std::vector<std::shared_ptr<Value>>& constants,
+	const std::vector<std::string>& names,
+	const std::vector<std::string>& locals,
+	size_t indent_count = 2
+)
+{
+	if (opcodes.empty()) return;
+		
+	auto indent = std::string(indent_count, ' ');
+	out << "INSTRUCTIONS:\n";
+	out << R"(
+===============================================
+INDEX     INSTRUCTION      OPERANDS    
+===============================================
+)";
+	for (size_t i = 0; i < opcodes.size(); i++) {
+		OpCode opcode = opcodes[i];
+		auto& metadata = OPCODE_METADATA.at(opcode);
+		out << std::setw(5)  << std::setfill('0') << std::right << i << "     ";
+		out << std::setw(12) << std::setfill(' ') << std::left << metadata.name << "     ";
+		size_t op_len = metadata.operands.size();
+		for (size_t op = 0; op < op_len; op++) {
+			auto& operand = metadata.operands.at(op);
+			if (!operand.name.empty()) out << operand.name << "=";
+			switch (operand.kind) {
+				case Count         : out << opcodes[++i]                                                        ; break;
+				case ConstantIndex : out << "const[" << opcodes[++i] << "] = " << constants[opcodes[i]]->print(); break;
+				case LocalIndex    : out << "local[" << opcodes[++i] << "] = " << locals[opcodes[i]]            ; break;
+				case NameIndex     : out << "names[" << opcodes[++i] << "] = " << names[opcodes[i]]             ; break;
+				case JumpOffset    : out << (int32_t)opcodes[++i]                                               ; break;
+				case UnaryOperator : out << unary_op_to_string((UnaryOp)opcodes[++i])                           ; break;
+				case BinaryOperator: out << binary_op_to_string((BinaryOp)opcodes[++i])                         ; break;
+			}
+			if(op != op_len - 1) out << ", ";
+		}
+		out << '\n';
+	}
+
+	out << "\n";
+}
+
+auto CodeObject::Print(std::ostream& out, std::string parent) const -> void 
+{
+	std::ostringstream sconst, slocals, snames, sparams, sexports, sopcodes;
+	PrintConstants(sconst, this->constants);
+	PrintStrings(slocals, this->locals, "LOCALS");
+	PrintStrings(snames, this->names, "NAMES");
+	PrintParams(sparams, this->params, this->constants);
+	PrintExports(sexports, this->exports);
+	PrintInstructions(sopcodes, this->op_codes, this->constants, this->names, this->locals);
+
+	out << std::format(R"(
+========== {} {} ==========
+
+{}{}{}{}{}{}
+	)", this->module ? "MODULE" : "FUNCTION",
+			parent.empty() ? this->name : parent + "." + this->name,
+			sconst.str(),
+			slocals.str(),
+			snames.str(),
+			sparams.str(),
+			sexports.str(),
+			sopcodes.str()
+			);
+
+	for (const auto& constant : this->constants)  {
+		std::string new_parent = parent.empty() ? this->name : parent + "." + this->name;
+		if (constant->type == VALUE_TYPE::CODE_OBJECT) {
+			as_code_obj(constant.get())->code_object->Print(out, new_parent);
+		}
+	}
+}
+
+CodeObject::operator JSON() const {
+	JSONArray opcodes, constants;
+
+	size_t len = this->op_codes.size();
+	for (size_t i = 0; i < len; i++) {
+		OpCode opcode = this->op_codes[i];
+		auto& metadata = OPCODE_METADATA[opcode];
+		size_t index = i;
+
+		JSONArray operands;
+		size_t op_len = metadata.operands.size();
+		for (size_t op = 0; op < op_len; op++) {
+			auto& operand = metadata.operands.at(op);
+
+			JSONObject operand_obj;
+			operand_obj["name"] = std::string(operand.name);
+			operand_obj["value"] = (int)op_codes[++i];
+			switch (operand.kind) {
+				case Count         : operand_obj["kind"] = "count";  break;
+				case ConstantIndex : operand_obj["kind"] = "const";  break;
+				case LocalIndex    : operand_obj["kind"] = "local";  break;
+				case NameIndex     : operand_obj["kind"] = "name";   break;
+				case JumpOffset    : operand_obj["kind"] = "jump";   break;
+				case UnaryOperator : operand_obj["kind"] = "unary";  operand_obj["value"] = std::string(unary_op_to_string((UnaryOp)op_codes[i]));  break;
+				case BinaryOperator: operand_obj["kind"] = "binary"; operand_obj["value"] = std::string(binary_op_to_string((BinaryOp)op_codes[i])); break;
+			}
+			operands.emplace_back(std::move(operand_obj));
+		}
+		opcodes.push_back({
+			{"index",    index},
+			{"opcode",   metadata.name.data()},
+			{"operands", operands},
+		});
+	}
+
+	for (const auto& constant : this->constants) {
+		constants.push_back({
+			{ "type",  value_type_to_string(constant->type) },
+			{ "value", constant->type == VALUE_TYPE::CODE_OBJECT ? JSON{*as_code_obj(constant.get())->code_object} : constant->print() },
+		});
+	}
+
+	return {
+		{ "isModule", this->module },
+		{ "name",     this->name },
+		{ "names",    this->names },
+		{ "locals",   this->locals },
+		{ "params",   this->params },
+		{ "exports",  this->exports },
+		{ "constants",constants },
+		{ "opcodes",  opcodes },
+	};
+}
+
+}

@@ -92,6 +92,15 @@ target_precompile_headers(yapl PRIVATE
         <memory> <string> <vector> <utility> <format> <unordered_map> <iostream> <filesystem>
 )
 
+# target_compile_options(yapl PRIVATE
+# 	$<$<CONFIG:Debug>:-fsanitize=address,undefined>
+# 	$<$<CONFIG:Debug>:-fno-omit-frame-pointer>
+# )
+#
+# target_link_options(yapl PRIVATE
+# 	$<$<CONFIG:Debug>:-fsanitize=address,undefined>
+# )
+
 include(CTest)
 include(Catch)
 catch_discover_tests(tests ADD_TAGS_AS_LABELS)

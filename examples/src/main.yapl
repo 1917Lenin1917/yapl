@@ -1,2 +1,19 @@
-fn foo(a, b) { print(a, b) }
-foo(b=10, 1)
+import { join } from './utils'
+
+export fn foo(a, b, =end, *args, **kwargs) {
+	print(a, b)
+}
+const z = 1
+foo(b=10, z)
+
+
+
+
+
+
+
+
+//main.yapl:10  foo(b=10, z)
+//+------------------------^
+//|
+//ERROR [MISSING_ARGS]: Missing required argument 'end'

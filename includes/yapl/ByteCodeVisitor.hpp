@@ -6,6 +6,9 @@
 #include "BaseVisitor.hpp"
 #include "CodeObject.hpp"
 #include "Resolver.hpp"
+#include "yapl/ByteCode.hpp"
+#include "yapl/Position.hpp"
+#include <cstdint>
 
 namespace yapl {
 struct ResolutionResult;
@@ -100,9 +103,24 @@ public:
 
   void visit(const KeyParamExpressionASTNode &node) override;
 
+	auto Emit(Range range, OpCode opcode, std::initializer_list<std::size_t> operands = {}) -> std::size_t {
+    auto &current_object = m_ObjectStack.back();
+
+		auto offset = current_object->op_codes.size();
+    current_object->op_codes.push_back(opcode);
+		for (auto operand : operands) {
+			current_object->op_codes.push_back(static_cast<OpCode>(operand));
+		}
+		current_object->source_map[offset] = Location{
+			.file_id = m_ResolutionResult.file_id,
+			.range = range,
+		};
+
+		return offset;
+	}
 
   template <typename NodeValue, typename ValueType>
-  void emitConstantForNode(const NodeValue &node_value)
+  void emitConstantForNode(const NodeValue &node_value, Range range)
   {
     auto &current_object = m_ObjectStack.back();
     auto nodeValue = node_value;
@@ -127,8 +145,7 @@ public:
       index = current_object->constants.size() - 1;
     }
 
-    current_object->op_codes.push_back(LOAD_CONST);
-    current_object->op_codes.push_back(static_cast<OpCode>(index));
+		Emit(range, LOAD_CONST, {index});
   }
 
 private:
