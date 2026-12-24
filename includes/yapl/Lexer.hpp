@@ -56,6 +56,7 @@ private:
   bool m_LastClosedBraceWasExpression = false;
   std::vector<BraceKind> m_BraceStack;
 
+	auto GetPosition() -> Position { return { m_LinePos, m_ColPos }; };
 };
 
 auto is_numeric(char c) -> bool;

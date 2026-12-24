@@ -60,13 +60,16 @@ struct CodeObject // TODO: add a kind field to differentiate from functions and 
   std::vector<OpCode> op_codes;
 
   std::string name;
+	Location declaration_location;
   std::vector<std::shared_ptr<Value>> constants;
 
   std::vector<std::string> locals;
   std::vector<std::string> names;
   std::vector<Parameter> params;
   std::vector<Export> exports;
-	std::unordered_map<std::size_t, Location> source_map; // OpCode index : Source file location
+
+	// Locations in the vector depend on the opcode, but almost always are just its operands
+	std::unordered_map<std::size_t, std::vector<Location>> source_map; // OpCode index : Source file location
 
 
   [[nodiscard]] std::vector<std::byte> Serialize() const;

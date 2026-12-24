@@ -8,17 +8,18 @@
 #include "ASTNode.hpp"
 #include "JSON.hpp"
 #include "Position.hpp"
+#include "Diagnostics.hpp"
 
 namespace yapl {
 class FunctionArgumentASTNode;
 
 enum class SymbolKind : std::uint8_t {
-  CONSTANT,
-  MUTABLE,
-  FUNCTION,
-  IMPORT,
-  PARAMETER,
-  TYPE,
+  Constant,
+  Mutable,
+  Function,
+  Import,
+  Parameter,
+  Type,
 };
 
 struct Symbol {
@@ -39,9 +40,9 @@ struct Symbol {
 
   [[nodiscard]] auto IsLocal() const -> bool {
     switch (kind) {
-    case SymbolKind::PARAMETER:
-    case SymbolKind::CONSTANT:
-    case SymbolKind::MUTABLE:
+    case SymbolKind::Parameter:
+    case SymbolKind::Constant:
+    case SymbolKind::Mutable:
       return true;
 
     default:
@@ -52,7 +53,13 @@ struct Symbol {
   operator yapl::JSON() const;
 };
 
-enum class ScopeKind : std::uint8_t { GLOBAL, MODULE, FUNCTION, BLOCK, CLASS };
+enum class ScopeKind : std::uint8_t {
+	Global,
+	Module,
+	Function,
+	Block,
+	Class
+};
 
 struct Scope {
   std::size_t id;
@@ -69,11 +76,11 @@ struct Scope {
 };
 
 enum class ReferenceKind : std::uint8_t {
-  READ,
-  WRITE,
-  CALL,
-  IMPORT,
-  EXPORT,
+  Read,
+  Write,
+  Call,
+  Import,
+  Export,
 };
 
 struct SymbolReference {
@@ -85,36 +92,6 @@ struct SymbolReference {
   ReferenceKind kind;
 };
 
-enum class DiagnosticSeverity : std::uint8_t {
-  INFO,
-  WARNING,
-  ERROR,
-};
-
-enum class DiagnosticCode : std::uint16_t {
-  UNKNOWN_IDENTIFIER,
-  DUPLICATE_DECLARATION,
-  SHADOWING_DECLARATION,
-  CONST_REASSIGNMENT,
-  INVALID_RETURN,
-  INVALID_BREAK,
-  INVALID_CONTINUE,
-  USE_BEFORE_DECLARATION,
-  USE_BEFORE_INITIALIZATION,
-  NOT_CALLABLE,
-  ARITY_MISMATCH,
-  INTERNAL_RESOLVER_ERROR,
-  INVALID_MODULE_SCOPE,
-};
-
-struct Diagnostic {
-  DiagnosticSeverity severity;
-  DiagnosticCode code;
-  std::string message;
-  Location location;
-
-  operator yapl::JSON() const;
-};
 
 struct ResolutionResult {
   std::size_t version = 1;
@@ -183,12 +160,12 @@ private:
                                   const Symbol &prev_symbol);
   void ReportUnknownIdentifier(const Token &name_token);
   void ReportConstReassignment(const Token &name_token);
-  bool EnsureModuleScope(const BaseASTNode &node,
-                         std::string_view construct_name);
+  bool EnsureModuleScope(const BaseASTNode &node, std::string_view construct_name, Location location);
 
   void BindNodeToSymbol(std::size_t node_id, std::size_t symbol_id);
   void BindNodeToScope(std::size_t node_id, std::size_t scope_id);
 
+	auto FindSimilarName(std::string_view name) -> Symbol*;
   void ResolveAssignmentTarget(const IdentifierASTNode &node);
   void ResolveCallTarget(const IdentifierASTNode &node);
   void ResolveExportTarget(const IdentifierASTNode &node);
@@ -223,8 +200,6 @@ private:
   std::size_t m_FileId;
 };
 
-std::string to_string(DiagnosticSeverity value);
-std::string to_string(DiagnosticCode value);
 std::string to_string(SymbolKind value);
 std::string to_string(ScopeKind value);
 std::string to_string(ReferenceKind value);

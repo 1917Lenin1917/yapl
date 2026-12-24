@@ -1,19 +1,28 @@
-import { join } from './utils'
+// fn foo(a, b) { }
+// foo(1, 2, 3)
+// fn foo2(first, second, first) {}
+// const a = "1" - (1+1)
+// print(a)
 
-export fn foo(a, b, =end, *args, **kwargs) {
-	print(a, b)
-}
-const z = 1
-foo(b=10, z)
-
-
-
+const a = 10;
+a()
 
 
 
+// error[UnknownIdentifier] Unknown identifier 'lenght'
+//    ╭─ main.yapl:12:7
+//    │
+// 12 │ print(lenght)
+//    │       ──┬───
+//    │         ╰──── Not found in this scope
+//    │
+//    ╰─ help: Did you mean 'length'?
 
+// в описании функции должно быть показано, что она может выкинуть + все ее родительские которые не захендлены
 
-//main.yapl:10  foo(b=10, z)
-//+------------------------^
-//|
-//ERROR [MISSING_ARGS]: Missing required argument 'end'
+// fn foo() throws FirstError { }
+// fn bar() throws SecondError, ThirdError { foo() }
+// ^ when hovering over bar LSP shows FirstError, SecondError and ThirdError
+// fn baz() throws SecondError, ThirdError { try { foo() } catch FirstError as e { ... } }
+// ^ when hovering over bar LSP shows SecondError and ThirdError, since we explicitly catch FirstError
+// syntax not exact, but idea is basically like that.

@@ -40,7 +40,7 @@ public:
   {
     return m_CodeObject;
   }
-  auto GetLines() -> std::span<std::string>
+  auto GetLines() -> std::vector<std::string>&
   {
     return m_SourceLines;
   }

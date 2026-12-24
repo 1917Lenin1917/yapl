@@ -17,61 +17,46 @@ file(GLOB VALUES_HDR includes/yapl/values/* CONFIGURE_DEPENDS "*.hpp")
 file(GLOB VALUES_SRC src/values/* CONFIGURE_DEPENDS "*.cpp")
 
 add_executable(yapl src/main.cpp
-        src/Lexer.cpp
-        src/Token.cpp
-        src/Parser.cpp
-        src/ASTNode.cpp
-        src/Variable.cpp
-        src/exceptions/SyntaxError.cpp
-        src/exceptions/RuntimeError.cpp
-        includes/yapl/ByteCode.hpp
-        includes/yapl/ByteCodeVM.hpp
-        src/ByteCodeVM.cpp
-        includes/yapl/ByteCodeVisitor.hpp
-        includes/yapl/CodeObject.hpp
-        src/ByteCodeVisitor.cpp
-        includes/yapl/values/UndefinedValue.hpp
-        includes/yapl/values/CodeObjectValue.hpp
-        src/CodeObject.cpp
-        includes/yapl/Serialization.hpp
-        src/Serialization.cpp
-        includes/yapl/Hasher.hpp
-        includes/yapl/Utils.hpp
-        includes/yapl/values/ModuleValue.hpp
-        includes/yapl/Resolver.hpp
-        src/Resolver.cpp
-        src/Module.cpp
-        includes/yapl/Module.hpp
-        src/DiagnosticsError.cpp
-        src/DiagnosticError.cpp
-				src/JSON.cpp
-				${VALUES_HDR}
-				${VALUES_SRC}
+	src/Lexer.cpp
+	src/Token.cpp
+	src/Parser.cpp
+	src/ASTNode.cpp
+	src/Variable.cpp
+	src/exceptions/SyntaxError.cpp
+	src/exceptions/RuntimeError.cpp
+	src/ByteCodeVM.cpp
+	src/ByteCodeVisitor.cpp
+	src/CodeObject.cpp
+	src/Serialization.cpp
+	src/Resolver.cpp
+	src/Module.cpp
+	src/Diagnostics.cpp
+	src/JSON.cpp
+	${VALUES_HDR}
+	${VALUES_SRC}
 )
 
 add_subdirectory(externals/Catch2)
 
 
 add_executable(tests
-				${VALUES_HDR}
-				${VALUES_SRC}
-				tests/test_lexer.cpp
-				tests/test_parser.cpp
-				tests/language/functions.cpp
-				src/Lexer.cpp
-				src/Parser.cpp
-				src/ASTNode.cpp
-				src/Token.cpp
-				src/exceptions/SyntaxError.cpp
-				src/JSON.cpp
-				src/ByteCodeVisitor.cpp
-				src/Serialization.cpp
-				src/ByteCodeVM.cpp
-				src/Module.cpp
-				src/Resolver.cpp
-				src/CodeObject.cpp
-				src/DiagnosticsError.cpp
-				src/DiagnosticError.cpp
+	${VALUES_HDR}
+	${VALUES_SRC}
+	tests/test_lexer.cpp
+	tests/test_parser.cpp
+	tests/language/functions.cpp
+	src/Lexer.cpp
+	src/Parser.cpp
+	src/ASTNode.cpp
+	src/Token.cpp
+	src/exceptions/SyntaxError.cpp
+	src/JSON.cpp
+	src/ByteCodeVisitor.cpp
+	src/Serialization.cpp
+	src/ByteCodeVM.cpp
+	src/Module.cpp
+	src/Resolver.cpp
+	src/CodeObject.cpp
 #        tests/test_parser.cpp
 #
 #        src/ByteCodeVM.cpp

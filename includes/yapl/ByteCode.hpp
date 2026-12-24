@@ -87,27 +87,27 @@ enum BinaryOp {
 
 inline std::string_view unary_op_to_string(UnaryOp unary_op) {
   switch (unary_op) {
-		case POS: return "POS";
-		case NEG: return "NEG";
-		case NOT: return "NOT";
+		case POS: return "+";
+		case NEG: return "-";
+		case NOT: return "!";
   }
   return "UNKNOWN_BINOP";
 }
 inline std::string_view binary_op_to_string(BinaryOp binary_op) {
   switch (binary_op) {
-    case BinaryOp::ADD: return "ADD";
-    case BinaryOp::SUB: return "SUB";
-    case BinaryOp::MUL: return "MUL";
-    case BinaryOp::MOD: return "MOD";
-    case BinaryOp::DIV: return "DIV";
-    case BinaryOp::EQ:  return "EQ";
-    case BinaryOp::NEQ: return "NEQ";
-    case BinaryOp::LT:  return "LT";
-    case BinaryOp::LQ:  return "LQ";
-    case BinaryOp::GT:  return "GT";
-    case BinaryOp::GQ:  return "GQ";
-    case BinaryOp::OR:  return "OR";
-    case BinaryOp::AND: return "AND";
+    case BinaryOp::ADD: return "+";
+    case BinaryOp::SUB: return "-";
+    case BinaryOp::MUL: return "*";
+    case BinaryOp::MOD: return "%";
+    case BinaryOp::DIV: return "/";
+    case BinaryOp::EQ:  return "==";
+    case BinaryOp::NEQ: return "!=";
+    case BinaryOp::LT:  return "<";
+    case BinaryOp::LQ:  return "<=";
+    case BinaryOp::GT:  return ">";
+    case BinaryOp::GQ:  return ">=";
+    case BinaryOp::OR:  return "||";
+    case BinaryOp::AND: return "&&";
   }
   return "UNKNOWN_BINOP";
 }

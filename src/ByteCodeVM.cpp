@@ -10,9 +10,10 @@
 #include <yapl/values/ArrayValue.hpp>
 #include <yapl/values/UserDefinedValue.hpp>
 
+#include "yapl/ByteCode.hpp"
 #include "yapl/CodeObject.hpp"
+#include "yapl/Diagnostics.hpp"
 #include "yapl/Module.hpp"
-#include "yapl/exceptions/DiagnosticsError.hpp"
 #include "yapl/values/ArrayValue.hpp"
 #include "yapl/values/BuiltinFunctionValue.hpp"
 #include "yapl/values/CodeObjectValue.hpp"
@@ -23,6 +24,7 @@
 #include "yapl/values/TypeObjectValue.hpp"
 #include "yapl/values/UndefinedValue.hpp"
 #include "yapl/values/Value.hpp"
+#include "yapl/Resolver.hpp"
 
 #ifdef __linux__
 #include <csignal>
@@ -180,6 +182,7 @@ void ByteCodeVM::Run(const CodeObject &code) {
   while (true) {
     if (idx == code.op_codes.size())
       return;
+		m_FrameStack.back()->instruction_pointer = idx;
     const auto op = code.op_codes[idx++];
 
     switch (op) {
@@ -741,11 +744,16 @@ void ByteCodeVM::HandleBinaryOp(const BinaryOp compare_type) {
       return;
     }
   }
-  throw std::runtime_error(
-      std::format("Unhandled binary op {} for types {} and {}",
-                  binary_op_to_string(compare_type),
-                  lhs->tp->name,
-                  rhs->tp->name));
+
+	auto caller = m_FrameStack.back();
+	auto locations = caller->code_object->source_map.at(caller->instruction_pointer);
+	throw Diagnostic::Error(
+			DiagnosticCode::InvalidBinary, 
+			"Unhandled binary operator {} between operands of type {} and {}.",
+			binary_op_to_string(compare_type), lhs->tp->name, rhs->tp->name)
+		.Label(locations[0], "Unsupported binary operation")
+		.Label(locations[1], "Operand of type {}", lhs->tp->name)
+		.Label(locations[2], "Operand of type {}", rhs->tp->name);
 }
 
 // If builtin => build a dict and an array
@@ -755,6 +763,8 @@ void ByteCodeVM::HandleBinaryOp(const BinaryOp compare_type) {
 void ByteCodeVM::InvokeFunction(const VPtr &callable,
                                 std::size_t positional_count,
                                 std::size_t keyword_count) {
+	const auto caller = m_FrameStack.back();
+
   m_FrameStack.push_back(std::make_shared<Frame>());
   auto &call_frame = *m_FrameStack.back();
 
@@ -788,8 +798,9 @@ void ByteCodeVM::InvokeFunction(const VPtr &callable,
 
   const auto fn = dynamic_cast<FunctionValue *>(callable.get());
   if (!fn) {
-    throw std::runtime_error(
-        std::format("Object {} is not callable.", callable->print()));
+		auto call_location = caller->code_object->source_map.at(caller->instruction_pointer)[0];
+		throw Diagnostic::Error(DiagnosticCode::NotCallable, "Object of type {} is not callable.", callable->tp->name)
+			.Label(call_location, "Not callable");
   }
   auto code_object = fn->code_object;
 
@@ -896,9 +907,13 @@ void ByteCodeVM::InvokeFunction(const VPtr &callable,
     variable->type = variable->value->type;
     variable->is_tdz = false;
 	} else {
-		// TODO: maybe we just implicitly fill args anyways? Figure it out later.
-		if (found != positional_count)
-			throw std::runtime_error("ERROR [TOO_MANY_ARGS]: Too many positional arguments.");
+		if (found != positional_count) {
+			auto call_location = caller->code_object->source_map.at(caller->instruction_pointer)[0];
+			auto def_location = fn->code_object->declaration_location;
+			throw Diagnostic::Error(DiagnosticCode::TooManyArguments, "Too many positional arguments")
+				.Label(call_location, "{} arguments provided", positional_count)
+				.Label(def_location, "Expected {} arguments", found);
+		}
 	}
 
 	
@@ -949,9 +964,9 @@ void ByteCodeVM::LoadModule(const std::string &module_name) {
     module.Parse();
     const auto result = module.Resolve();
 
-    ThrowIfHasDiagnosticErrors(module_name,
-                               result->diagnostics,
-                               module.GetLines());
+    // ThrowIfHasDiagnosticErrors(module_name,
+    //                            result->diagnostics,
+    //                            module.GetLines());
     module.Generate();
     // module.SerializeCache();
   }

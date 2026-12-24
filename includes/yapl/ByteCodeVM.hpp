@@ -22,6 +22,8 @@ struct Frame {
   std::unordered_map<std::string, std::shared_ptr<Variable>> names;
 
   std::shared_ptr<Frame> globals;
+
+	std::size_t instruction_pointer;
 };
 
 class ByteCodeVM {

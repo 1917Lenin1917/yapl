@@ -103,18 +103,16 @@ public:
 
   void visit(const KeyParamExpressionASTNode &node) override;
 
-	auto Emit(Range range, OpCode opcode, std::initializer_list<std::size_t> operands = {}) -> std::size_t {
+	auto Emit(std::initializer_list<Range> ranges, OpCode opcode, std::initializer_list<std::size_t> operands = {}) -> std::size_t {
     auto &current_object = m_ObjectStack.back();
 
 		auto offset = current_object->op_codes.size();
     current_object->op_codes.push_back(opcode);
-		for (auto operand : operands) {
+		for (auto operand : operands)
 			current_object->op_codes.push_back(static_cast<OpCode>(operand));
-		}
-		current_object->source_map[offset] = Location{
-			.file_id = m_ResolutionResult.file_id,
-			.range = range,
-		};
+		
+		for (const auto& range : ranges) 
+			current_object->source_map[offset].emplace_back(m_ResolutionResult.file_id, range);
 
 		return offset;
 	}
@@ -145,7 +143,7 @@ public:
       index = current_object->constants.size() - 1;
     }
 
-		Emit(range, LOAD_CONST, {index});
+		Emit({range}, LOAD_CONST, {index});
   }
 
 private:
