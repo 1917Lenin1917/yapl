@@ -98,8 +98,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::PERIOD,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -110,8 +110,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::LPAREN,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -122,8 +122,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::RPAREN,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -152,8 +152,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::LBRACK,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -180,8 +180,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::RBRACK,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -192,8 +192,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::LSQBRACK,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -204,8 +204,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::RSQBRACK,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -215,8 +215,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::SEMICOLON,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -226,8 +226,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::COLON,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -237,8 +237,8 @@ auto Lexer::Tokenize() -> std::vector<Token>
         m_Tokens.push_back(Token{
           .type = TOKEN_TYPE::COMMA,
           .range = Range{
-            .start = Position{.line = m_LinePos, .character = m_Pos },
-            .end = Position{.line = m_LinePos, .character = m_Pos },
+            .start = GetPosition(),
+            .end   = GetPosition(),
           },
         });
         break;
@@ -346,8 +346,8 @@ auto Lexer::CheckInsertSemicolon() -> void
   m_Tokens.push_back(Token{
     .type = TOKEN_TYPE::SEMICOLON,
     .range = Range{
-      .start = Position{.line = m_LinePos, .character = m_Pos + 1 },
-      .end = Position{.line = m_LinePos, .character = m_Pos + 1 },
+		.start = Position{.line = m_LinePos, .character = m_ColPos + 1 },
+		.end = Position{.line = m_LinePos, .character = m_ColPos + 1 },
     },
   });
 }
@@ -545,8 +545,8 @@ auto Lexer::MakeOperator(TOKEN_TYPE regular, TOKEN_TYPE equal) -> void
   m_Tokens.push_back(Token{
     .type = is_plusop ? equal : regular,
     .range = Range{
-      .start = Position{.line = m_LinePos, .character = m_Pos },
-      .end = Position{.line = m_LinePos, .character = m_Pos + is_plusop },
+      .start = Position{.line = m_LinePos, .character = m_ColPos },
+      .end = Position{.line = m_LinePos, .character = m_ColPos + is_plusop },
     },
   });
 }

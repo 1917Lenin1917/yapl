@@ -1,4 +1,5 @@
 #include <format>
+#include <string_view>
 
 #include "yapl/Resolver.hpp"
 
@@ -10,46 +11,39 @@
 
 namespace yapl {
 
-Diagnostic::operator JSON() const {
-  return {
-      {"severity", to_string(severity)},
-      {"code", to_string(code)},
-      {"message", message},
-      {"location", location},
-  };
-}
-
 Symbol::operator JSON() const {
   return {
-      {"id", this->id},
-      {"name", this->name},
-      {"kind", to_string(this->kind)},
-      {"is_exported", this->is_exported},
-      {"is_builtin", this->is_builtin},
-      {"declaration_scope_id", this->declaration_scope_id},
-      {"declaration_node_id", this->declaration_node_id},
-      {"owned_scope_id", this->owned_scope_id},
-      {"is_local", this->IsLocal()},
+		{"id"                  , this->id},
+		{"name"                , this->name},
+		{"kind"                , to_string(this->kind)},
+		{"is_exported"         , this->is_exported},
+		{"is_builtin"          , this->is_builtin},
+		{"declaration_scope_id", this->declaration_scope_id},
+		{"declaration_node_id" , this->declaration_node_id},
+		{"owned_scope_id"      , this->owned_scope_id},
+		{"is_local"            , this->IsLocal()},
   };
 }
 
 Scope::operator JSON() const {
-  return {{"id", this->id},
-          {"kind", to_string(this->kind)},
-          {"parent_scope_id", this->parent_scope_id},
-          {"owner_symbol_id", this->owner_symbol_id},
-          {"node_id", this->node_id},
-          {"declared_symbols", this->declared_symbols},
-          {"name_to_symbol", this->name_to_symbol}};
+	return {
+		{"id", this->id},
+		{"kind", to_string(this->kind)},
+		{"parent_scope_id", this->parent_scope_id},
+		{"owner_symbol_id", this->owner_symbol_id},
+		{"node_id", this->node_id},
+		{"declared_symbols", this->declared_symbols},
+		{"name_to_symbol", this->name_to_symbol}
+	};
 }
 
 ResolutionResult::operator JSON() const {
   return {
-      {"version", this->version},
-      {"file_id", this->file_id},
-      {"diagnostics", diagnostics},
-      {"symbols", symbols},
-      {"scopes", scopes},
+		{"version", this->version},
+		{"file_id", this->file_id},
+		{"diagnostics", diagnostics},
+		{"symbols", symbols},
+		{"scopes", scopes},
   };
 }
 
@@ -60,7 +54,7 @@ ResolutionResult Resolver::Resolve(const RootASTNode &ast_node) {
   m_SymbolId = 0;
 
   const std::size_t module_scope_id =
-      PushScope(ScopeKind::MODULE, ast_node.id, -1ull);
+      PushScope(ScopeKind::Module, ast_node.id, -1ull);
 
   BindNodeToScope(ast_node.id, module_scope_id);
 
@@ -99,8 +93,8 @@ void Resolver::visit(const VariableASTNode &node) {
   const std::size_t symbol_id = m_SymbolId++;
 
   const auto symbol_kind = node.type.type == TOKEN_TYPE::CONST
-                               ? SymbolKind::CONSTANT
-                               : SymbolKind::MUTABLE;
+                               ? SymbolKind::Constant
+                               : SymbolKind::Mutable;
 
   m_Result.symbols.push_back(Symbol{
       .id = symbol_id,
@@ -152,7 +146,7 @@ void Resolver::visit(const IdentifierASTNode &node) {
       .symbol_id = symbol_id,
       .scope_id = CurrentScopeId(),
       .location = ToLocation(node),
-      .kind = ReferenceKind::READ,
+      .kind = ReferenceKind::Read,
   });
 }
 
@@ -189,14 +183,14 @@ void Resolver::visit(const IfElseExpressionASTNode &node) {
   const std::size_t parent_scope_id = CurrentScopeId();
 
   const std::size_t true_scope_id =
-      PushScope(ScopeKind::BLOCK, node.true_scope->id, parent_scope_id);
+      PushScope(ScopeKind::Block, node.true_scope->id, parent_scope_id);
   BindNodeToScope(node.true_scope->id, true_scope_id);
   node.true_scope->visit(*this);
   PopScope();
 
   if (node.false_scope != nullptr) {
     const std::size_t false_scope_id =
-        PushScope(ScopeKind::BLOCK, node.false_scope->id, parent_scope_id);
+        PushScope(ScopeKind::Block, node.false_scope->id, parent_scope_id);
     BindNodeToScope(node.false_scope->id, false_scope_id);
     node.false_scope->visit(*this);
     PopScope();
@@ -216,7 +210,7 @@ void Resolver::visit(const ForLoopASTNode &node) {
   const std::size_t parent_scope_id = CurrentScopeId();
 
   const std::size_t loop_scope_id =
-      PushScope(ScopeKind::BLOCK, node.id, parent_scope_id);
+      PushScope(ScopeKind::Block, node.id, parent_scope_id);
 
   node.declaration->visit(*this);
   node.condition->visit(*this);
@@ -238,7 +232,7 @@ void Resolver::visit(const ForEachLoopASTNode &node) {
   }
 
   const std::size_t loop_scope_id =
-      PushScope(ScopeKind::BLOCK, node.id, parent_scope_id);
+      PushScope(ScopeKind::Block, node.id, parent_scope_id);
 
   auto &scope = CurrentScope();
 
@@ -260,7 +254,7 @@ void Resolver::visit(const ForEachLoopASTNode &node) {
     m_Result.symbols.push_back(Symbol{
         .id = symbol_id,
         .name = node.identifier.value,
-        .kind = SymbolKind::MUTABLE,
+        .kind = SymbolKind::Mutable,
         .is_exported = false,
         .declaration_scope_id = scope.id,
         .declaration_node_id = node.id,
@@ -287,7 +281,7 @@ void Resolver::visit(const WhileLoopASTNode &node) {
   const std::size_t parent_scope_id = CurrentScopeId();
 
   const std::size_t loop_scope_id =
-      PushScope(ScopeKind::BLOCK, node.id, parent_scope_id);
+      PushScope(ScopeKind::Block, node.id, parent_scope_id);
 
   BindNodeToScope(node.scope->id, loop_scope_id);
   node.scope->visit(*this);
@@ -336,13 +330,13 @@ void Resolver::visit(const FunctionASTNode &node) {
   // TODO: for now methods shouldn't be symbols, since they can only be called
   // like this.print(), so this messes up global name resolution for builtins
   // for example
-  if (CurrentScope().kind != ScopeKind::CLASS) {
+  if (CurrentScope().kind != ScopeKind::Class) {
     const std::size_t function_symbol_id = m_SymbolId++;
 
     m_Result.symbols.push_back({
         .id = function_symbol_id,
         .name = function_decl->name.value,
-        .kind = SymbolKind::FUNCTION,
+        .kind = SymbolKind::Function,
         .is_exported = false,
         .declaration_scope_id = parent_scope.id,
         .declaration_node_id = function_decl->id,
@@ -360,7 +354,7 @@ void Resolver::visit(const FunctionASTNode &node) {
   }
 
   const std::size_t function_scope_id =
-      PushScope(ScopeKind::FUNCTION, node.id, parent_scope_id);
+      PushScope(ScopeKind::Function, node.id, parent_scope_id);
 
   BindNodeToScope(function_decl->args->id, function_scope_id);
   function_decl->args->visit(*this);
@@ -458,7 +452,7 @@ void Resolver::visit(const ClassASTNode &node) {
   m_Result.symbols.push_back({
       .id = class_symbol_id,
       .name = node.name.value,
-      .kind = SymbolKind::TYPE,
+      .kind = SymbolKind::Type,
       .is_exported = false,
       .declaration_scope_id = parent_scope.id,
       .declaration_node_id = node.id,
@@ -474,7 +468,7 @@ void Resolver::visit(const ClassASTNode &node) {
   BindNodeToSymbol(node.id, class_symbol_id);
 
   const std::size_t class_scope_id =
-      PushScope(ScopeKind::CLASS, node.id, parent_scope_id);
+      PushScope(ScopeKind::Class, node.id, parent_scope_id);
 
   m_Result.symbols[class_symbol_id].owned_scope_id = class_scope_id;
   m_Result.scopes[class_scope_id].owner_symbol_id = class_symbol_id;
@@ -489,7 +483,7 @@ void Resolver::visit(const ClassASTNode &node) {
 void Resolver::visit(const ExportASTNode &node) {
   BindNodeToScope(node.id, CurrentScopeId());
 
-  if (!EnsureModuleScope(node, "Export")) {
+  if (!EnsureModuleScope(node, "Export", ToLocation(node))) {
     return;
   }
 
@@ -503,7 +497,7 @@ void Resolver::visit(const ExportASTNode &node) {
 void Resolver::visit(const ImportASTNode &node) {
   BindNodeToScope(node.id, CurrentScopeId());
 
-  if (!EnsureModuleScope(node, "Import")) {
+  if (!EnsureModuleScope(node, "Import", ToLocation(node))) {
     return;
   }
 
@@ -525,63 +519,56 @@ void Resolver::visit(const KeyParamExpressionASTNode &node) {
 
 void Resolver::ReportDuplicateDeclaration(const Token &name_token,
                                           const Symbol &prev_symbol) {
-  m_Result.diagnostics.push_back(Diagnostic{
-      .severity = DiagnosticSeverity::ERROR,
-      .code = DiagnosticCode::DUPLICATE_DECLARATION,
-      .message =
-          std::format("Name {} is already declared at {}:{}",
-                      name_token.value,
-                      prev_symbol.declaration_location.range.start.line,
-                      prev_symbol.declaration_location.range.start.character),
-      .location = ToLocation(name_token),
-  });
+  m_Result.diagnostics.emplace_back(
+		Diagnostic::Error(DiagnosticCode::DuplicateDeclaration, "Duplicate declaration for {}", name_token.value)
+			.Label(ToLocation(name_token), "Redeclared here")
+			.Label(prev_symbol.declaration_location, "Previously declared here")
+			.Help("Rename one of the declarations")
+	);
 }
 
 void Resolver::ReportShadowingDeclaration(const Token &name_token,
                                           const Symbol &prev_symbol) {
-  m_Result.diagnostics.push_back(Diagnostic{
-      .severity = DiagnosticSeverity::WARNING,
-      .code = DiagnosticCode::SHADOWING_DECLARATION,
-      .message =
-          std::format("Name {} shadows an outer declaration at {}:{}",
-                      name_token.value,
-                      prev_symbol.declaration_location.range.start.line,
-                      prev_symbol.declaration_location.range.start.character),
-      .location = ToLocation(name_token),
-  });
+  m_Result.diagnostics.emplace_back(
+		Diagnostic::Warning(DiagnosticCode::ShadowingDeclaration, "Shadowing an outer declaration for {}", name_token.value)
+			.Label(ToLocation(name_token), "Redeclared here")
+			.Label(prev_symbol.declaration_location, "Previously declared here")
+			.Help("Rename one of the declarations")
+	);
 }
 
 void Resolver::ReportUnknownIdentifier(const Token &name_token) {
-  m_Result.diagnostics.push_back(Diagnostic{
-      .severity = DiagnosticSeverity::ERROR,
-      .code = DiagnosticCode::UNKNOWN_IDENTIFIER,
-      .message = std::format("Unknown identifier {}", name_token.value),
-      .location = ToLocation(name_token),
-  });
+	auto diagnostic = 
+		Diagnostic::Error(DiagnosticCode::UnknownIdentifier, "Unknown identifier {}", name_token.value)
+			.Label(ToLocation(name_token), "Not found in this scope");
+	if (auto similar = FindSimilarName(name_token.value))
+		diagnostic.Help("Did you mean {}?", similar->name);
+
+	m_Result.diagnostics.emplace_back(std::move(diagnostic));
 }
 
 void Resolver::ReportConstReassignment(const Token &name_token) {
-  m_Result.diagnostics.push_back(Diagnostic{
-      .severity = DiagnosticSeverity::ERROR,
-      .code = DiagnosticCode::CONST_REASSIGNMENT,
-      .message = std::format("Cannot reassign constant {}", name_token.value),
-      .location = ToLocation(name_token),
-  });
+	size_t symbol_id = LookupInCurrentOrParentScopes(name_token.value);
+	auto& symbol = m_Result.symbols[symbol_id];
+
+  m_Result.diagnostics.emplace_back(
+		Diagnostic::Error(DiagnosticCode::ConstReassignment, "Trying to assign to a constant variable {}", name_token.value)
+			.Label(ToLocation(name_token), "Reassigning here")
+			.Label(symbol.declaration_location, "Declared here")
+			.Help("Make variable mutable by changing `const` to `let`.")
+	);
 }
 
-bool Resolver::EnsureModuleScope(const BaseASTNode &node,
-                                 const std::string_view construct_name) {
-  if (CurrentScope().kind == ScopeKind::MODULE) {
+bool Resolver::EnsureModuleScope(const BaseASTNode &node, const std::string_view construct_name, Location location) {
+  if (CurrentScope().kind == ScopeKind::Module) {
     return true;
   }
 
-  m_Result.diagnostics.push_back(Diagnostic{
-      .severity = DiagnosticSeverity::ERROR,
-      .code = DiagnosticCode::INVALID_MODULE_SCOPE,
-      .message =
-          std::format("{} is only allowed at module scope", construct_name),
-      .location = ToLocation(node),
-  });
+  m_Result.diagnostics.emplace_back(
+		Diagnostic::Error(DiagnosticCode::InvalidModuleScope, "Invalid scope")
+			.Label(location, "Invalid statement")
+			.Help("Move this statment to the module scope.")
+	);
 
   return false;
 }
@@ -592,6 +579,30 @@ void Resolver::BindNodeToSymbol(std::size_t node_id, std::size_t symbol_id) {
 
 void Resolver::BindNodeToScope(std::size_t node_id, std::size_t scope_id) {
   m_Result.node_to_scope[node_id] = scope_id;
+}
+
+auto DamLem(std::string_view a, std::string_view b, std::size_t i, std::size_t j) -> std::size_t {
+	if (i == 0) return j;
+	if (j == 0) return i;
+
+	auto diff = std::min({
+		DamLem(a, b, i - 1, j) + 1,
+		DamLem(a, b, i, j - 1) + 1,
+		DamLem(a, b, i - 1, j - 1) + (a[i - 1] != b[j - 1])
+	});
+
+	if (i >= 2 && j >= 2 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+		return std::min(diff, DamLem(a, b, i - 2, j - 2) + 1);
+
+	return diff;
+}
+
+auto Resolver::FindSimilarName(std::string_view name) -> Symbol* {
+	for (auto& symbol : m_Result.symbols) {
+		if (DamLem(name, symbol.name, name.size() - 1, symbol.name.size() - 1) < 3)
+			return &symbol;
+	}
+	return nullptr;
 }
 
 void Resolver::ResolveAssignmentTarget(const IdentifierASTNode &node) {
@@ -605,7 +616,7 @@ void Resolver::ResolveAssignmentTarget(const IdentifierASTNode &node) {
 
   auto &symbol = m_Result.symbols[symbol_id];
 
-  if (symbol.kind == SymbolKind::CONSTANT) {
+  if (symbol.kind == SymbolKind::Constant) {
     ReportConstReassignment(node.token);
   }
 
@@ -619,7 +630,7 @@ void Resolver::ResolveAssignmentTarget(const IdentifierASTNode &node) {
       .symbol_id = symbol_id,
       .scope_id = CurrentScopeId(),
       .location = ToLocation(node),
-      .kind = ReferenceKind::WRITE,
+      .kind = ReferenceKind::Write,
   });
 }
 
@@ -644,7 +655,7 @@ void Resolver::ResolveCallTarget(const IdentifierASTNode &node) {
       .symbol_id = symbol_id,
       .scope_id = CurrentScopeId(),
       .location = ToLocation(node),
-      .kind = ReferenceKind::CALL,
+      .kind = ReferenceKind::Call,
   });
 }
 
@@ -671,7 +682,7 @@ void Resolver::ResolveExportTarget(const IdentifierASTNode &node) {
       .symbol_id = symbol_id,
       .scope_id = CurrentScopeId(),
       .location = ToLocation(node),
-      .kind = ReferenceKind::EXPORT,
+      .kind = ReferenceKind::Export,
   });
 }
 
@@ -697,7 +708,7 @@ void Resolver::DeclareFunctionParameter(const FunctionArgumentASTNode &node) {
   m_Result.symbols.push_back(Symbol{
       .id = symbol_id,
       .name = node.name.value,
-      .kind = SymbolKind::PARAMETER,
+      .kind = SymbolKind::Parameter,
       .is_exported = false,
       .declaration_scope_id = scope.id,
       .declaration_node_id = node.id,
@@ -734,7 +745,7 @@ void Resolver::DeclareImportedSymbol(const Token &name_token,
   m_Result.symbols.push_back({
       .id = symbol_id,
       .name = name_token.value,
-      .kind = SymbolKind::IMPORT,
+      .kind = SymbolKind::Import,
       .is_exported = false,
       .declaration_scope_id = scope.id,
       .declaration_node_id = declaration_node_id,
@@ -854,17 +865,17 @@ const Scope &Resolver::CurrentScope() const {
 std::size_t Resolver::CurrentScopeId() const { return CurrentScope().id; }
 
 void Resolver::SeedBuiltins() {
-  DeclareBuiltinSymbol("print", SymbolKind::FUNCTION);
-  DeclareBuiltinSymbol("input", SymbolKind::FUNCTION);
-  DeclareBuiltinSymbol(IntegerTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(FloatTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(ArrayTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(BooleanTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(StringTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(TypeObjectTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(DictTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(FunctionTypeObject->name, SymbolKind::TYPE);
-  DeclareBuiltinSymbol(SizeIteratorTypeObject->name, SymbolKind::TYPE);
+  DeclareBuiltinSymbol("print", SymbolKind::Function);
+  DeclareBuiltinSymbol("input", SymbolKind::Function);
+  DeclareBuiltinSymbol(IntegerTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(FloatTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(ArrayTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(BooleanTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(StringTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(TypeObjectTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(DictTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(FunctionTypeObject->name, SymbolKind::Type);
+  DeclareBuiltinSymbol(SizeIteratorTypeObject->name, SymbolKind::Type);
 }
 
 Location Resolver::ToLocation(const BaseASTNode &ast) const {
@@ -875,98 +886,41 @@ Location Resolver::ToLocation(const Token &node) const {
   return Location{.file_id = m_FileId, .range = node.range};
 }
 
-std::string to_string(const DiagnosticSeverity value) {
-  switch (value) {
-  case DiagnosticSeverity::INFO:
-    return "INFO";
-  case DiagnosticSeverity::WARNING:
-    return "WARNING";
-  case DiagnosticSeverity::ERROR:
-    return "ERROR";
-  }
-  return "ERROR";
-}
-
-std::string to_string(const DiagnosticCode value) {
-  switch (value) {
-  case DiagnosticCode::UNKNOWN_IDENTIFIER:
-    return "UNKNOWN_IDENTIFIER";
-  case DiagnosticCode::DUPLICATE_DECLARATION:
-    return "DUPLICATE_DECLARATION";
-  case DiagnosticCode::SHADOWING_DECLARATION:
-    return "SHADOWING_DECLARATION";
-  case DiagnosticCode::CONST_REASSIGNMENT:
-    return "CONST_REASSIGNMENT";
-  case DiagnosticCode::INVALID_RETURN:
-    return "INVALID_RETURN";
-  case DiagnosticCode::INVALID_BREAK:
-    return "INVALID_BREAK";
-  case DiagnosticCode::INVALID_CONTINUE:
-    return "INVALID_CONTINUE";
-  case DiagnosticCode::INVALID_MODULE_SCOPE:
-    return "INVALID_MODULE_SCOPE";
-  case DiagnosticCode::USE_BEFORE_DECLARATION:
-    return "USE_BEFORE_DECLARATION";
-  case DiagnosticCode::USE_BEFORE_INITIALIZATION:
-    return "USE_BEFORE_INITIALIZATION";
-  case DiagnosticCode::NOT_CALLABLE:
-    return "NOT_CALLABLE";
-  case DiagnosticCode::ARITY_MISMATCH:
-    return "ARITY_MISMATCH";
-  case DiagnosticCode::INTERNAL_RESOLVER_ERROR:
-    return "INTERNAL_RESOLVER_ERROR";
-  }
-  return "INTERNAL_RESOLVER_ERROR";
-}
-
 std::string to_string(const SymbolKind value) {
   switch (value) {
-  case SymbolKind::CONSTANT:
-    return "CONSTANT";
-  case SymbolKind::MUTABLE:
-    return "MUTABLE";
-  case SymbolKind::FUNCTION:
-    return "FUNCTION";
-  case SymbolKind::IMPORT:
-    return "IMPORT";
-  case SymbolKind::PARAMETER:
-    return "PARAMETER";
-  case SymbolKind::TYPE:
-    return "TYPE";
+		case SymbolKind::Constant:  return "Constant";
+		case SymbolKind::Mutable:   return "Mutable";
+		case SymbolKind::Function:  return "Function";
+		case SymbolKind::Import:    return "Import";
+		case SymbolKind::Parameter: return "Parameter";
+		case SymbolKind::Type:      return "Type";
+		default: assert(("Invalid value type", true));
   }
-  return "TYPE";
+	return "";
 }
 
 std::string to_string(const ScopeKind value) {
   switch (value) {
-  case ScopeKind::GLOBAL:
-    return "GLOBAL";
-  case ScopeKind::MODULE:
-    return "MODULE";
-  case ScopeKind::FUNCTION:
-    return "FUNCTION";
-  case ScopeKind::CLASS:
-    return "CLASS";
-  case ScopeKind::BLOCK:
-    return "BLOCK";
+		case ScopeKind::Global:   return "Global";
+		case ScopeKind::Module:   return "Module";
+		case ScopeKind::Function: return "Function";
+		case ScopeKind::Class:    return "Class";
+		case ScopeKind::Block:    return "Block";
+		default: assert(("Invalid value type", true));
   }
-  return "BLOCK";
+	return "";
 }
 
 std::string to_string(const ReferenceKind value) {
   switch (value) {
-  case ReferenceKind::READ:
-    return "READ";
-  case ReferenceKind::WRITE:
-    return "WRITE";
-  case ReferenceKind::CALL:
-    return "CALL";
-  case ReferenceKind::IMPORT:
-    return "IMPORT";
-  case ReferenceKind::EXPORT:
-    return "EXPORT";
+		case ReferenceKind::Read:   return "Read";
+		case ReferenceKind::Write:  return "Write";
+		case ReferenceKind::Call:   return "Call";
+		case ReferenceKind::Import: return "Import";
+		case ReferenceKind::Export: return "Export";
+		default: assert(("Invalid value type", true));
   }
-  return "READ";
+	return "";
 }
 
 } // namespace yapl

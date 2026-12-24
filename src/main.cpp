@@ -15,7 +15,7 @@
 #include "yapl/JSON.hpp"
 #include "yapl/Module.hpp"
 #include "yapl/Resolver.hpp"
-#include "yapl/exceptions/DiagnosticsError.hpp"
+#include "yapl/Utils.hpp"
 #include "yapl/exceptions/SyntaxError.hpp"
 #include "yapl/values/BooleanValue.hpp"
 #include "yapl/values/BuiltinFunctionValue.hpp"
@@ -104,9 +104,9 @@ int run_disassemble_mode(const std::filesystem::path &full_path, bool json) {
       module.Tokenize();
       module.Parse();
       const auto result = module.Resolve();
-      ThrowIfHasDiagnosticErrors(filename.string(),
-                                 result->diagnostics,
-                                 module.GetLines());
+      // ThrowIfHasDiagnosticErrors(filename.string(),
+      //                            result->diagnostics,
+      //                            module.GetLines());
 
       module.Generate();
 			if (json) {
@@ -116,9 +116,9 @@ int run_disassemble_mode(const std::filesystem::path &full_path, bool json) {
 			}
       return 0;
     }
-  } catch (const DiagnosticsError &error) {
-    std::cerr << error.what() << std::endl;
-    return 1;
+  // } catch (const DiagnosticsError &error) {
+  //   std::cerr << error.what() << std::endl;
+  //   return 1;
   } catch (const SyntaxError &error) {
     std::cerr << error.what() << std::endl;
     return 1;
@@ -131,11 +131,13 @@ int run_disassemble_mode(const std::filesystem::path &full_path, bool json) {
 }
 int run_vm_mode(const std::filesystem::path &full_path) {
 
+	std::vector<std::string> lines;
   try {
     const auto path = full_path.parent_path();
     const auto filename = full_path.filename();
 
     auto module = Module{path, filename.stem().string()};
+		lines = std::move(module.GetLines());
 
     if (module.IsCacheValid()) {
       module.DeserializeCache();
@@ -143,9 +145,16 @@ int run_vm_mode(const std::filesystem::path &full_path) {
       module.Tokenize();
       module.Parse();
       const auto result = module.Resolve();
-      ThrowIfHasDiagnosticErrors(filename.string(),
-                                 result->diagnostics,
-                                 module.GetLines());
+			if (!result->diagnostics.empty()) {
+				for (const auto& diagnostic : result->diagnostics) {
+					diagnostic.Print(std::cerr, lines, "main.yapl");
+					std::cout << "\n\n";
+				}
+				return 1;
+			}
+      // ThrowIfHasDiagnosticErrors(filename.string(),
+      //                            result->diagnostics,
+      //                            module.GetLines());
 
       module.Generate();
       // module.SerializeCache();
@@ -156,8 +165,8 @@ int run_vm_mode(const std::filesystem::path &full_path) {
       module.Run(VM, VM.modules["__builtins__"]);
       return 0;
     }
-  } catch (const DiagnosticsError &error) {
-    std::cerr << error.what() << std::endl;
+  } catch (const Diagnostic &error) {
+		error.Print(std::cerr, lines, "main.yapl");
     return 1;
   } catch (const SyntaxError &error) {
     std::cerr << error.what() << std::endl;

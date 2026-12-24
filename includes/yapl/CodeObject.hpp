@@ -60,6 +60,7 @@ struct CodeObject // TODO: add a kind field to differentiate from functions and 
   std::vector<OpCode> op_codes;
 
   std::string name;
+	Location declaration_location;
   std::vector<std::shared_ptr<Value>> constants;
 
   std::vector<std::string> locals;

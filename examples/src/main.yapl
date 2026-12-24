@@ -1,17 +1,20 @@
-import { join } from './utils'
-
-export fn foo(a, b, =end, *args, **kwargs) {
-	print(a, b)
-}
-const z = 1
-foo(b=10, z)
+// fn foo(a, b) { }
+// foo(1, 2, 3)
+fn foo(first, second, first) {}
+// const a = 1 - ""
+// print(a)
 
 
 
 
-
-
-
+// error[UnknownIdentifier] Unknown identifier 'lenght'
+//    ╭─ main.yapl:12:7
+//    │
+// 12 │ print(lenght)
+//    │       ──┬───
+//    │         ╰──── Not found in this scope
+//    │
+//    ╰─ help: Did you mean 'length'?
 
 //main.yapl:10  foo(b=10, z)
 //+------------------------^

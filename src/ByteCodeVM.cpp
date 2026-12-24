@@ -10,9 +10,9 @@
 #include <yapl/values/ArrayValue.hpp>
 #include <yapl/values/UserDefinedValue.hpp>
 
+#include "yapl/ByteCode.hpp"
 #include "yapl/CodeObject.hpp"
 #include "yapl/Module.hpp"
-#include "yapl/exceptions/DiagnosticsError.hpp"
 #include "yapl/values/ArrayValue.hpp"
 #include "yapl/values/BuiltinFunctionValue.hpp"
 #include "yapl/values/CodeObjectValue.hpp"
@@ -23,6 +23,7 @@
 #include "yapl/values/TypeObjectValue.hpp"
 #include "yapl/values/UndefinedValue.hpp"
 #include "yapl/values/Value.hpp"
+#include "yapl/Resolver.hpp"
 
 #ifdef __linux__
 #include <csignal>
@@ -181,6 +182,7 @@ void ByteCodeVM::Run(const CodeObject &code) {
     if (idx == code.op_codes.size())
       return;
     const auto op = code.op_codes[idx++];
+		m_FrameStack.back()->instruction_pointer = idx;
 
     switch (op) {
     case JMP: {
@@ -755,6 +757,8 @@ void ByteCodeVM::HandleBinaryOp(const BinaryOp compare_type) {
 void ByteCodeVM::InvokeFunction(const VPtr &callable,
                                 std::size_t positional_count,
                                 std::size_t keyword_count) {
+	const auto caller = m_FrameStack.back();
+
   m_FrameStack.push_back(std::make_shared<Frame>());
   auto &call_frame = *m_FrameStack.back();
 
@@ -896,9 +900,13 @@ void ByteCodeVM::InvokeFunction(const VPtr &callable,
     variable->type = variable->value->type;
     variable->is_tdz = false;
 	} else {
-		// TODO: maybe we just implicitly fill args anyways? Figure it out later.
-		if (found != positional_count)
-			throw std::runtime_error("ERROR [TOO_MANY_ARGS]: Too many positional arguments.");
+		if (found != positional_count) {
+			auto call_location = caller->code_object->source_map.at(caller->instruction_pointer);
+			auto def_location = fn->code_object->declaration_location;
+			throw Diagnostic::Error(DiagnosticCode::TooManyArguments, "Too many positional arguments")
+				.Label(call_location, "{} arguments provided", positional_count)
+				.Label(def_location, "Expected {} arguments", found);
+		}
 	}
 
 	
@@ -949,9 +957,9 @@ void ByteCodeVM::LoadModule(const std::string &module_name) {
     module.Parse();
     const auto result = module.Resolve();
 
-    ThrowIfHasDiagnosticErrors(module_name,
-                               result->diagnostics,
-                               module.GetLines());
+    // ThrowIfHasDiagnosticErrors(module_name,
+    //                            result->diagnostics,
+    //                            module.GetLines());
     module.Generate();
     // module.SerializeCache();
   }

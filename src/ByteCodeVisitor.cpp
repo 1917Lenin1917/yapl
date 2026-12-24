@@ -121,14 +121,14 @@ void ByteCodeVisitor::visit(const IdentifierASTNode &node)
     next_identifier_as_store_name = false;
     return;
   }
-  if (scope.kind == ScopeKind::MODULE && scope.id != current_scope.id && symbol.kind != SymbolKind::IMPORT)
+  if (scope.kind == ScopeKind::Module && scope.id != current_scope.id && symbol.kind != SymbolKind::Import)
   {
     bool is_module = false;
     std::size_t parent_scope_id = current_scope.parent_scope_id;
     while (parent_scope_id != -1ull)
     {
       auto& parent_scope = m_ResolutionResult.scopes.at(parent_scope_id);
-      if (parent_scope.kind == ScopeKind::FUNCTION)
+      if (parent_scope.kind == ScopeKind::Function)
       {
         is_module = true;
         break;
@@ -349,7 +349,14 @@ void ByteCodeVisitor::visit(const FunctionASTNode &node)
   const std::size_t symbol_id = m_ResolutionResult.node_to_symbol.at(node.id);
   const auto& symbol = m_ResolutionResult.symbols.at(symbol_id);
 
-  m_ObjectStack.push_back(std::make_shared<CodeObject>(CodeObject{ .module = false, .name = symbol.name }));
+	m_ObjectStack.push_back(std::make_shared<CodeObject>(CodeObject{
+		.module = false,
+		.name = symbol.name,
+		.declaration_location = {
+			.file_id = m_ResolutionResult.file_id,
+			.range = node.decl->range,
+		},
+	}));
   m_CompileContextStack.push_back({
     .resolution_result = m_ResolutionResult,
     .co = m_ObjectStack.back(),
